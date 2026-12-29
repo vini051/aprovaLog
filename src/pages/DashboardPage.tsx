@@ -48,10 +48,10 @@ interface DashboardPageProps {
 type DashboardSubTab = 'overview' | 'heatmap' | 'evolution';
 
 function accuracyColorClass(pct: number | null): string {
-  if (pct === null) return 'text-zinc-500';
-  if (pct >= 80) return 'text-emerald-400';
-  if (pct >= 60) return 'text-amber-400';
-  return 'text-rose-400';
+  if (pct === null) return 'text-slate-400 dark:text-zinc-500';
+  if (pct >= 80) return 'text-emerald-600 dark:text-emerald-400';
+  if (pct >= 60) return 'text-amber-600 dark:text-amber-400';
+  return 'text-rose-600 dark:text-rose-400';
 }
 
 export function DashboardPage({ onNavigate }: DashboardPageProps) {
@@ -116,8 +116,10 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       {/* Header + Global Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">Dashboard</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">
+            Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">
             Visão consolidada de horas líquidas, pontos fracos por tópico e evolução temporal.
           </p>
         </div>
@@ -129,7 +131,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
             aria-label="Filtrar por edital"
             value={selectedExamId}
             onChange={(e) => setSelectedExamId(e.target.value)}
-            className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 focus:border-emerald-500 focus:outline-none"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
           >
             <option value="all">Todos os Editais</option>
             {exams.map((exam) => (
@@ -144,7 +146,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           <div
             role="group"
             aria-label="Métrica de questões"
-            className="inline-flex rounded-xl border border-zinc-800 bg-zinc-900 p-0.5 text-xs"
+            className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-900"
           >
             <button
               id="metric-toggle-gross"
@@ -152,8 +154,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
               onClick={() => setScoringView('gross')}
               className={`rounded-lg px-3 py-1.5 font-medium transition ${
                 scoringView === 'gross'
-                  ? 'bg-zinc-800 text-zinc-50'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
               }`}
             >
               % Bruto
@@ -164,8 +166,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
               onClick={() => setScoringView('net')}
               className={`rounded-lg px-3 py-1.5 font-medium transition ${
                 scoringView === 'net'
-                  ? 'bg-zinc-800 text-zinc-50'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
               }`}
             >
               % Líquido
@@ -178,7 +180,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       <div
         role="tablist"
         aria-label="Visualizações do Dashboard"
-        className="inline-flex flex-wrap rounded-xl border border-zinc-800 bg-zinc-900 p-1 text-xs"
+        className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs dark:border-zinc-800 dark:bg-zinc-900"
       >
         <button
           id="dashboard-tab-overview"
@@ -188,8 +190,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           onClick={() => setSubTab('overview')}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
             subTab === 'overview'
-              ? 'bg-zinc-800 text-zinc-50'
-              : 'text-zinc-400 hover:text-zinc-200'
+              ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
+              : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
           }`}
         >
           <BarChart3 className="h-3.5 w-3.5" />
@@ -203,8 +205,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           onClick={() => setSubTab('heatmap')}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
             subTab === 'heatmap'
-              ? 'bg-zinc-800 text-zinc-50'
-              : 'text-zinc-400 hover:text-zinc-200'
+              ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
+              : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
           }`}
         >
           <Grid2x2 className="h-3.5 w-3.5" />
@@ -218,8 +220,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           onClick={() => setSubTab('evolution')}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
             subTab === 'evolution'
-              ? 'bg-zinc-800 text-zinc-50'
-              : 'text-zinc-400 hover:text-zinc-200'
+              ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
+              : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
           }`}
         >
           <TrendingUp className="h-3.5 w-3.5" />
@@ -231,13 +233,13 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       {subTab === 'overview' && (
         <>
           {!hasAnyData && (
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900/50 dark:shadow-none">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h2 className="text-base font-semibold text-zinc-100">
+                  <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
                     Comece estruturando seu plano de estudos
                   </h2>
-                  <p className="mt-1 max-w-xl text-sm text-zinc-400">
+                  <p className="mt-1 max-w-xl text-sm text-slate-600 dark:text-zinc-400">
                     Cadastre suas disciplinas ou importe um edital completo em massa, depois cronometre suas sessões ou registre estudos retroativos. Tudo fica salvo localmente no IndexedDB.
                   </p>
                 </div>
@@ -245,7 +247,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   <button
                     type="button"
                     onClick={() => onNavigate('taxonomy')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
                   >
                     Editais & Matérias
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -253,7 +255,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   <button
                     type="button"
                     onClick={() => openManualSessionModal()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
                   >
                     <PlusCircle className="h-3.5 w-3.5" />
                     Lançar Sessão
@@ -268,86 +270,88 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
             aria-label="Indicadores principais"
             className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-5"
           >
-            <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-zinc-400">
                 <span>Hoje</span>
-                <Clock className="h-4 w-4 text-zinc-500" />
+                <Clock className="h-4 w-4 text-slate-400 dark:text-zinc-500" />
               </div>
-              <div className="mt-2.5 text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+              <div className="mt-2.5 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-zinc-50">
                 {formatDurationCompact(kpis.todaySeconds)}
               </div>
-              <div className="mt-1.5 text-xs text-zinc-500 tabular-nums">
+              <div className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-zinc-500">
                 {formatHoursDecimal(kpis.todaySeconds)} líquidas
               </div>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-zinc-400">
                 <span>Esta Semana</span>
-                <Target className="h-4 w-4 text-emerald-400" />
+                <Target className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               </div>
               <div className="mt-2.5 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+                <span className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-zinc-50">
                   {formatDurationCompact(kpis.weekSeconds)}
                 </span>
-                <span className="text-xs font-semibold text-emerald-400 tabular-nums">
+                <span className="text-xs font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
                   {Math.round(kpis.weekGoalProgressPercent)}%
                 </span>
               </div>
-              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-800">
                 <div
                   className="h-full rounded-full bg-emerald-500 transition-all duration-300"
                   style={{ width: `${weekGoalProgressClamped}%` }}
                 />
               </div>
-              <div className="mt-1.5 text-[11px] text-zinc-500 tabular-nums">
+              <div className="mt-1.5 text-[11px] text-slate-500 tabular-nums dark:text-zinc-500">
                 Meta: {formatDurationCompact(kpis.weekGoalMinutes * 60)}/sem
               </div>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-zinc-400">
                 <span>Este Mês</span>
-                <CalendarDays className="h-4 w-4 text-zinc-500" />
+                <CalendarDays className="h-4 w-4 text-slate-400 dark:text-zinc-500" />
               </div>
-              <div className="mt-2.5 text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+              <div className="mt-2.5 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-zinc-50">
                 {formatDurationCompact(kpis.monthSeconds)}
               </div>
-              <div className="mt-1.5 text-xs text-zinc-500 tabular-nums">
+              <div className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-zinc-500">
                 {formatHoursDecimal(kpis.monthSeconds)} acumuladas
               </div>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-zinc-400">
                 <span>Constância</span>
                 <Flame
                   className={`h-4 w-4 ${
-                    kpis.streak.currentStreak > 0 ? 'text-amber-400' : 'text-zinc-600'
+                    kpis.streak.currentStreak > 0
+                      ? 'text-amber-500 dark:text-amber-400'
+                      : 'text-slate-300 dark:text-zinc-600'
                   }`}
                 />
               </div>
               <div className="mt-2.5 flex items-baseline gap-1.5">
-                <span className="text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+                <span className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-zinc-50">
                   {kpis.streak.currentStreak}
                 </span>
-                <span className="text-xs font-medium text-zinc-400">
+                <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">
                   {kpis.streak.currentStreak === 1 ? 'dia' : 'dias'}
                 </span>
               </div>
-              <div className="mt-1.5 text-xs text-zinc-500 tabular-nums">
+              <div className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-zinc-500">
                 Recorde: {kpis.streak.longestStreak}d •{' '}
                 {kpis.streak.studiedToday ? 'Estudou hoje' : 'Pendente hoje'}
               </div>
             </div>
 
-            <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4 sm:col-span-2 xl:col-span-1">
-              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none sm:col-span-2 xl:col-span-1">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-zinc-400">
                 <span>Questões ({periodDays}d)</span>
-                <CheckCircle2 className="h-4 w-4 text-sky-400" />
+                <CheckCircle2 className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               </div>
               <div className="mt-2.5 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+                <span className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-zinc-50">
                   {kpis.periodQuestions.total}
                 </span>
                 <span
@@ -356,7 +360,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   {formatPercent(consolidatedRate)}
                 </span>
               </div>
-              <div className="mt-1.5 text-xs text-zinc-500 tabular-nums">
+              <div className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-zinc-500">
                 {kpis.periodQuestions.total > 0
                   ? `${kpis.periodQuestions.correct}C / ${kpis.periodQuestions.wrong}E / ${kpis.periodQuestions.blank}B (${
                       scoringView === 'gross' ? 'Bruto' : 'Líq.'
@@ -367,16 +371,18 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           </section>
 
           {/* Daily Net Hours Bar Chart */}
-          <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-zinc-100">Horas Líquidas por Dia</h2>
-                <p className="mt-0.5 text-xs text-zinc-400 tabular-nums">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                  Horas Líquidas por Dia
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600 tabular-nums dark:text-zinc-400">
                   Total nos últimos {periodDays} dias: {formatDurationCompact(kpis.periodSeconds)} ({kpis.periodSessionsCount}{' '}
                   {kpis.periodSessionsCount === 1 ? 'sessão' : 'sessões'})
                 </p>
               </div>
-              <div className="inline-flex rounded-xl border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-950">
                 {([7, 14, 30] as const).map((days) => (
                   <button
                     key={days}
@@ -384,8 +390,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                     onClick={() => setPeriodDays(days)}
                     className={`tabular-nums rounded-lg px-2.5 py-1 font-medium transition ${
                       periodDays === days
-                        ? 'bg-zinc-800 text-zinc-50'
-                        : 'text-zinc-400 hover:text-zinc-200'
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                     }`}
                   >
                     {days}d
@@ -397,36 +403,40 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={dailySeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                  <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid
+                    stroke="var(--chart-grid)"
+                    strokeDasharray="3 3"
+                    vertical={false}
+                  />
                   <XAxis
                     dataKey="label"
-                    stroke="#71717a"
+                    stroke="var(--chart-axis)"
                     fontSize={11}
                     tickLine={false}
                     axisLine={false}
                     interval={periodDays === 30 ? 3 : periodDays === 14 ? 1 : 0}
                   />
                   <YAxis
-                    stroke="#71717a"
+                    stroke="var(--chart-axis)"
                     fontSize={11}
                     tickLine={false}
                     axisLine={false}
                     tickFormatter={(v: number) => `${v}h`}
                   />
                   <Tooltip
-                    cursor={{ fill: 'rgba(39, 39, 42, 0.45)' }}
+                    cursor={{ fill: 'var(--chart-cursor)' }}
                     content={({ active, payload }) => {
                       if (!active || !payload || payload.length === 0) return null;
                       const point = payload[0].payload as (typeof dailySeries)[number];
                       return (
-                        <div className="rounded-xl border border-zinc-700 bg-zinc-950/95 px-3 py-2 text-xs shadow-xl tabular-nums">
-                          <div className="font-semibold text-zinc-100">
+                        <div className="chart-tooltip-box rounded-xl border px-3 py-2 text-xs shadow-xl tabular-nums">
+                          <div className="font-semibold text-slate-900 dark:text-zinc-100">
                             {point.weekday}, {point.label}
                           </div>
-                          <div className="mt-1 text-emerald-400 font-medium">
+                          <div className="mt-1 font-medium text-emerald-600 dark:text-emerald-400">
                             {formatDurationCompact(point.seconds)} ({point.hours.toFixed(2).replace('.', ',')}h)
                           </div>
-                          <div className="text-zinc-400">
+                          <div className="text-slate-500 dark:text-zinc-400">
                             {point.sessionsCount}{' '}
                             {point.sessionsCount === 1 ? 'sessão' : 'sessões'}
                           </div>
@@ -438,7 +448,11 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                     {dailySeries.map((entry) => (
                       <Cell
                         key={entry.dateKey}
-                        fill={entry.seconds > 0 ? '#10b981' : '#27272a'}
+                        fill={
+                          entry.seconds > 0
+                            ? 'var(--chart-line-gross)'
+                            : 'var(--chart-bar-empty)'
+                        }
                       />
                     ))}
                   </Bar>
@@ -448,23 +462,23 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           </section>
 
           {/* Performance & Hours by Subject */}
-          <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-zinc-100">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                   Desempenho e Horas por Disciplina
                 </h2>
-                <p className="mt-0.5 text-xs text-zinc-400">
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400">
                   Tempo acumulado, volume de questões e taxas comparativas (% Bruto vs. % Líquido).
                 </p>
               </div>
-              <span className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-zinc-400">
+              <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
                 Destaque: {scoringView === 'gross' ? '% Bruto' : '% Líquido'}
               </span>
             </div>
 
             {subjectBreakdown.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 p-8 text-center text-sm text-zinc-500">
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-sm text-slate-500 dark:border-zinc-800 dark:bg-zinc-950/40 dark:text-zinc-500">
                 Nenhuma sessão registrada para este filtro ainda.
               </div>
             ) : (
@@ -479,10 +493,14 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                       layout="vertical"
                       margin={{ top: 4, right: 20, left: 10, bottom: 4 }}
                     >
-                      <CartesianGrid stroke="#27272a" strokeDasharray="3 3" horizontal={false} />
+                      <CartesianGrid
+                        stroke="var(--chart-grid)"
+                        strokeDasharray="3 3"
+                        horizontal={false}
+                      />
                       <XAxis
                         type="number"
-                        stroke="#71717a"
+                        stroke="var(--chart-axis)"
                         fontSize={11}
                         tickLine={false}
                         axisLine={false}
@@ -491,25 +509,27 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                       <YAxis
                         type="category"
                         dataKey="name"
-                        stroke="#d4d4d8"
+                        stroke="var(--chart-axis-strong)"
                         fontSize={12}
                         width={135}
                         tickLine={false}
                         axisLine={false}
                       />
                       <Tooltip
-                        cursor={{ fill: 'rgba(39, 39, 42, 0.45)' }}
+                        cursor={{ fill: 'var(--chart-cursor)' }}
                         content={({ active, payload }) => {
                           if (!active || !payload || payload.length === 0) return null;
                           const row = payload[0].payload as (typeof subjectBreakdown)[number];
                           return (
-                            <div className="rounded-xl border border-zinc-700 bg-zinc-950/95 px-3 py-2 text-xs shadow-xl tabular-nums">
-                              <div className="font-semibold text-zinc-100">{row.name}</div>
-                              <div className="mt-1 text-zinc-300">
+                            <div className="chart-tooltip-box rounded-xl border px-3 py-2 text-xs shadow-xl tabular-nums">
+                              <div className="font-semibold text-slate-900 dark:text-zinc-100">
+                                {row.name}
+                              </div>
+                              <div className="mt-1 text-slate-700 dark:text-zinc-300">
                                 Tempo: <strong>{formatDurationCompact(row.totalSeconds)}</strong>
                               </div>
                               {row.questions.total > 0 && (
-                                <div className="mt-0.5 text-zinc-400">
+                                <div className="mt-0.5 text-slate-500 dark:text-zinc-400">
                                   Questões: {row.questions.total} • Bruto:{' '}
                                   {formatPercent(row.questions.grossPercent)} | Líq.:{' '}
                                   {formatPercent(row.questions.netPercent)}
@@ -528,68 +548,73 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   </ResponsiveContainer>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-zinc-800/80">
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-zinc-800/80">
                   <table className="w-full min-w-[600px] border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-zinc-800 bg-zinc-950/80 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:border-zinc-800 dark:bg-zinc-950/80 dark:text-zinc-400">
                         <th className="px-4 py-3">Disciplina</th>
                         <th className="px-4 py-3 text-right">Tempo</th>
                         <th className="px-4 py-3 text-right">Sessões</th>
                         <th className="px-4 py-3 text-right">Questões</th>
                         <th
                           className={`px-4 py-3 text-right ${
-                            scoringView === 'gross' ? 'text-zinc-100' : ''
+                            scoringView === 'gross' ? 'text-slate-900 dark:text-zinc-100' : ''
                           }`}
                         >
                           % Bruto
                         </th>
                         <th
                           className={`px-4 py-3 text-right ${
-                            scoringView === 'net' ? 'text-zinc-100' : ''
+                            scoringView === 'net' ? 'text-slate-900 dark:text-zinc-100' : ''
                           }`}
                         >
                           % Líquido
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-800/70 bg-zinc-950/30">
+                    <tbody className="divide-y divide-slate-200/80 bg-white dark:divide-zinc-800/70 dark:bg-zinc-950/30">
                       {subjectBreakdown.map((row) => (
-                        <tr key={row.subjectId} className="transition hover:bg-zinc-900/60">
+                        <tr
+                          key={row.subjectId}
+                          className="transition hover:bg-slate-50 dark:hover:bg-zinc-900/60"
+                        >
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-2.5">
                               <span
                                 className="h-2.5 w-2.5 shrink-0 rounded-full"
                                 style={{ backgroundColor: row.colorHex }}
                               />
-                              <span className="font-medium text-zinc-100">{row.name}</span>
-                              <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
+                              <span className="font-medium text-slate-900 dark:text-zinc-100">
+                                {row.name}
+                              </span>
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-zinc-800 dark:text-zinc-400">
                                 {row.shortName}
                               </span>
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-right font-medium text-zinc-200 tabular-nums">
+                          <td className="px-4 py-3 text-right font-medium text-slate-800 tabular-nums dark:text-zinc-200">
                             {formatDurationCompact(row.totalSeconds)}
                           </td>
-                          <td className="px-4 py-3 text-right text-zinc-400 tabular-nums">
+                          <td className="px-4 py-3 text-right text-slate-600 tabular-nums dark:text-zinc-400">
                             {row.sessionsCount}
                           </td>
-                          <td className="px-4 py-3 text-right text-zinc-300 tabular-nums">
+                          <td className="px-4 py-3 text-right text-slate-700 tabular-nums dark:text-zinc-300">
                             {row.questions.total > 0 ? (
                               <span>
                                 {row.questions.total}{' '}
-                                <span className="text-zinc-500">
+                                <span className="text-slate-500 dark:text-zinc-500">
                                   ({row.questions.correct}C/{row.questions.wrong}E/{row.questions.blank}B)
                                 </span>
                               </span>
                             ) : (
-                              <span className="text-zinc-600">—</span>
+                              <span className="text-slate-400 dark:text-zinc-600">—</span>
                             )}
                           </td>
                           <td
                             className={`px-4 py-3 text-right tabular-nums ${
                               scoringView === 'gross'
                                 ? `font-semibold ${accuracyColorClass(row.questions.grossPercent)}`
-                                : 'text-zinc-400'
+                                : 'text-slate-500 dark:text-zinc-400'
                             }`}
                           >
                             {formatPercent(row.questions.grossPercent)}
@@ -598,7 +623,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                             className={`px-4 py-3 text-right tabular-nums ${
                               scoringView === 'net'
                                 ? `font-semibold ${accuracyColorClass(row.questions.netPercent)}`
-                                : 'text-zinc-400'
+                                : 'text-slate-500 dark:text-zinc-400'
                             }`}
                           >
                             {formatPercent(row.questions.netPercent)}

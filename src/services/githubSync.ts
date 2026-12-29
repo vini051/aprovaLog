@@ -25,9 +25,16 @@ import type {
   TaxonomyPayload,
 } from '../types/sync';
 import { decodeBase64ToUtf8, encodeUtf8ToBase64 } from './base64';
+import {
+  migrateLegacyLocalStorage,
+  readNamespacedItem,
+  removeNamespacedItem,
+  saveLastAutoSyncAt,
+  STORAGE_KEYS,
+  writeNamespacedItem,
+} from './localStore';
 
-const CONFIG_STORAGE_KEY = 'aprovalog.github.config.v1';
-const LOGS_STORAGE_KEY = 'aprovalog.sync.logs.v1';
+const LOCAL_KV_GITHUB_CONFIG_KEY = 'github_config';
 const MAX_LOGS = 10;
 const MAX_CONFLICT_RETRIES = 3;
 const GITHUB_API_BASE = 'https://api.github.com';
@@ -44,30 +51,91 @@ export const DEFAULT_GITHUB_CONFIG: GitHubSyncConfig = {
   pat: '',
 };
 
-export function loadGitHubConfig(): GitHubSyncConfig {
+function normalizeGitHubConfig(raw: Partial<GitHubSyncConfig> | null | undefined): GitHubSyncConfig {
+  return {
+    owner: (raw?.owner ?? '').trim(),
+    repo: (raw?.repo ?? '').trim(),
+    branch: (raw?.branch ?? 'main').trim() || 'main',
+    pat: (raw?.pat ?? '').trim(),
+  };
+}
+
+function parseGitHubConfigJson(raw: string | null): GitHubSyncConfig | null {
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_GITHUB_CONFIG };
     const parsed = JSON.parse(raw) as Partial<GitHubSyncConfig>;
-    return {
-      owner: (parsed.owner ?? '').trim(),
-      repo: (parsed.repo ?? '').trim(),
-      branch: (parsed.branch ?? 'main').trim() || 'main',
-      pat: (parsed.pat ?? '').trim(),
-    };
+    if (!parsed || typeof parsed !== 'object') return null;
+    return normalizeGitHubConfig(parsed);
   } catch {
-    return { ...DEFAULT_GITHUB_CONFIG };
+    return null;
   }
 }
 
+async function mirrorGitHubConfigToDexie(normalized: GitHubSyncConfig): Promise<void> {
+  try {
+    await db.local_kv.put({
+      key: LOCAL_KV_GITHUB_CONFIG_KEY,
+      value: JSON.stringify(normalized),
+      updated_at: new Date().toISOString(),
+    });
+  } catch {
+    // Ignore IndexedDB errors if unavailable (e.g. restricted private mode)
+  }
+}
+
+export function loadGitHubConfig(): GitHubSyncConfig {
+  migrateLegacyLocalStorage();
+  const parsed = parseGitHubConfigJson(readNamespacedItem(STORAGE_KEYS.githubConfig));
+  return parsed ?? { ...DEFAULT_GITHUB_CONFIG };
+}
+
+export async function saveGitHubConfigPersisted(config: GitHubSyncConfig): Promise<GitHubSyncConfig> {
+  const normalized = normalizeGitHubConfig(config);
+  writeNamespacedItem(STORAGE_KEYS.githubConfig, JSON.stringify(normalized));
+  await mirrorGitHubConfigToDexie(normalized);
+  return normalized;
+}
+
 export function saveGitHubConfig(config: GitHubSyncConfig): void {
-  const normalized: GitHubSyncConfig = {
-    owner: config.owner.trim(),
-    repo: config.repo.trim(),
-    branch: config.branch.trim() || 'main',
-    pat: config.pat.trim(),
-  };
-  localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(normalized));
+  const normalized = normalizeGitHubConfig(config);
+  writeNamespacedItem(STORAGE_KEYS.githubConfig, JSON.stringify(normalized));
+  void mirrorGitHubConfigToDexie(normalized);
+}
+
+/**
+ * Hydrates GitHub Sync config on startup:
+ * 1. Migrates legacy Phase 1 keys (`aprovalog.github.config.v1`) non-destructively into `aprovalog_v1:github_config`.
+ * 2. If localStorage has a config, ensures it is mirrored into Dexie `local_kv`.
+ * 3. If localStorage was partially cleared, recovers the mirrored config from Dexie `local_kv` and restores localStorage.
+ */
+export async function hydrateGitHubConfigFromStorage(): Promise<GitHubSyncConfig> {
+  migrateLegacyLocalStorage();
+  const fromLocalStorage = parseGitHubConfigJson(readNamespacedItem(STORAGE_KEYS.githubConfig));
+
+  if (fromLocalStorage && (fromLocalStorage.owner || fromLocalStorage.repo || fromLocalStorage.pat)) {
+    try {
+      const existingKv = await db.local_kv.get(LOCAL_KV_GITHUB_CONFIG_KEY);
+      if (!existingKv) {
+        await mirrorGitHubConfigToDexie(fromLocalStorage);
+      }
+    } catch {
+      // Ignore Dexie read/write error
+    }
+    return fromLocalStorage;
+  }
+
+  try {
+    const kvEntry = await db.local_kv.get(LOCAL_KV_GITHUB_CONFIG_KEY);
+    const fromDexie = parseGitHubConfigJson(kvEntry?.value ?? null);
+    if (fromDexie && (fromDexie.owner || fromDexie.repo || fromDexie.pat)) {
+      writeNamespacedItem(STORAGE_KEYS.githubConfig, JSON.stringify(fromDexie));
+      return fromDexie;
+    }
+  } catch {
+    // Ignore Dexie read error
+  }
+
+  return fromLocalStorage ?? { ...DEFAULT_GITHUB_CONFIG };
 }
 
 export function isGitHubConfigured(config: GitHubSyncConfig): boolean {
@@ -75,8 +143,9 @@ export function isGitHubConfigured(config: GitHubSyncConfig): boolean {
 }
 
 export function getSyncLogs(): SyncLogEntry[] {
+  migrateLegacyLocalStorage();
   try {
-    const raw = localStorage.getItem(LOGS_STORAGE_KEY);
+    const raw = readNamespacedItem(STORAGE_KEYS.syncLogs);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as SyncLogEntry[]).slice(0, MAX_LOGS) : [];
@@ -98,16 +167,12 @@ export function appendSyncLog(
     details,
   };
   const next = [entry, ...getSyncLogs()].slice(0, MAX_LOGS);
-  try {
-    localStorage.setItem(LOGS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage quota errors on logs
-  }
+  writeNamespacedItem(STORAGE_KEYS.syncLogs, JSON.stringify(next));
   return next;
 }
 
 export function clearSyncLogs(): void {
-  localStorage.removeItem(LOGS_STORAGE_KEY);
+  removeNamespacedItem(STORAGE_KEYS.syncLogs);
 }
 
 function buildHeaders(pat: string): HeadersInit {
@@ -917,6 +982,8 @@ export async function syncWithGitHub(configOverride?: GitHubSyncConfig): Promise
       if (res.pushed) filesPushed += 1;
       mergedEntities += res.mergedCount;
     }
+
+    saveLastAutoSyncAt(new Date().toISOString());
 
     appendSyncLog(
       'success',

@@ -221,10 +221,10 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">
             Ciclo de Estudos
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">
             Alterne livremente entre Rodada em Blocos e Déficit Percentual sem perder sua estrutura.
           </p>
         </div>
@@ -233,7 +233,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
           id="btn-new-cycle"
           type="button"
           onClick={openCreateCycle}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 dark:bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-white dark:text-zinc-950 transition hover:bg-emerald-500 dark:hover:bg-emerald-400"
         >
           <Plus className="h-4 w-4" />
           Novo Ciclo
@@ -244,14 +244,14 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
       {showCycleForm && (
         <form
           onSubmit={handleSaveCycle}
-          className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5"
+          className="space-y-4 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-100/80 dark:bg-zinc-900/70 p-5"
         >
-          <div className="text-sm font-semibold text-zinc-100">
+          <div className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
             {editingCycle ? 'Editar Ciclo de Estudos' : 'Criar Novo Ciclo de Estudos'}
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <label htmlFor="cycle-name" className="mb-1.5 block text-xs text-zinc-400">
+              <label htmlFor="cycle-name" className="mb-1.5 block text-xs text-slate-600 dark:text-zinc-400">
                 Nome do Ciclo *
               </label>
               <input
@@ -261,19 +261,19 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                 placeholder="Ex.: Ciclo Pré-Edital RFB"
                 value={cycleName}
                 onChange={(e) => setCycleName(e.target.value)}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="cycle-exam" className="mb-1.5 block text-xs text-zinc-400">
+              <label htmlFor="cycle-exam" className="mb-1.5 block text-xs text-slate-600 dark:text-zinc-400">
                 Edital Vinculado (Opcional)
               </label>
               <select
                 id="cycle-exam"
                 value={cycleExamId}
                 onChange={(e) => setCycleExamId(e.target.value)}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Todas as sessões da disciplina</option>
                 {exams.map((ex) => (
@@ -285,14 +285,14 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
             </div>
 
             <div>
-              <label htmlFor="cycle-mode" className="mb-1.5 block text-xs text-zinc-400">
+              <label htmlFor="cycle-mode" className="mb-1.5 block text-xs text-slate-600 dark:text-zinc-400">
                 Modo Inicial
               </label>
               <select
                 id="cycle-mode"
                 value={cycleMode}
                 onChange={(e) => setCycleMode(e.target.value as CycleMode)}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 {(Object.keys(CYCLE_MODE_LABELS) as CycleMode[]).map((m) => (
                   <option key={m} value={m}>
@@ -303,14 +303,14 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
             </div>
 
             <div>
-              <label htmlFor="cycle-window" className="mb-1.5 block text-xs text-zinc-400">
+              <label htmlFor="cycle-window" className="mb-1.5 block text-xs text-slate-600 dark:text-zinc-400">
                 Janela (Modo Déficit)
               </label>
               <select
                 id="cycle-window"
                 value={cycleWindowDays}
                 onChange={(e) => setCycleWindowDays(Number(e.target.value))}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 {DEFICIT_WINDOW_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -325,14 +325,14 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
             <button
               type="button"
               onClick={() => setShowCycleForm(false)}
-              className="rounded-xl border border-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+              className="rounded-xl border border-slate-200 dark:border-zinc-800 px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
             >
               Cancelar
             </button>
             <button
               id="btn-save-cycle"
               type="submit"
-              className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+              className="rounded-xl bg-emerald-600 dark:bg-emerald-500 px-4 py-2 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
             >
               Salvar Ciclo
             </button>
@@ -342,18 +342,18 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
 
       {/* Empty State when no cycles exist */}
       {!activeCycle ? (
-        <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 p-10 text-center">
-          <Repeat className="mx-auto h-8 w-8 text-zinc-600" />
-          <h2 className="mt-3 text-base font-semibold text-zinc-200">
+        <div className="rounded-2xl border border-dashed border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/30 p-10 text-center">
+          <Repeat className="mx-auto h-8 w-8 text-slate-400 dark:text-zinc-600" />
+          <h2 className="mt-3 text-base font-semibold text-slate-800 dark:text-zinc-200">
             Nenhum ciclo de estudos criado ainda
           </h2>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-zinc-400">
+          <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
             Crie um ciclo com suas disciplinas e metas em minutos. O motor deriva o progresso automaticamente a partir das suas sessões reais — sem perda de sincronia.
           </p>
           <button
             type="button"
             onClick={openCreateCycle}
-            className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+            className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 dark:bg-emerald-500 px-4 py-2 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
           >
             <Plus className="h-4 w-4" />
             Criar Primeiro Ciclo
@@ -362,14 +362,14 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
       ) : (
         <>
           {/* Cycle Selector & Mode Controls Bar */}
-          <section className="flex flex-col gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4 lg:flex-row lg:items-center lg:justify-between">
+          <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-2">
               <select
                 id="cycle-selector"
                 aria-label="Selecionar ciclo de estudos"
                 value={activeCycle.id}
                 onChange={(e) => setSelectedCycleId(e.target.value)}
-                className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-semibold text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 {sortedCycles.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -385,15 +385,15 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                     void setActiveStudyCycle(activeCycle.id);
                     pushToast({ tone: 'success', message: `"${activeCycle.name}" definido como ativo.` });
                   }}
-                  className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20"
+                  className="rounded-lg border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50/80 dark:bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
                 >
                   Ativar Ciclo
                 </button>
               )}
 
               {activeCycle.exam_id && examMap.get(activeCycle.exam_id) && (
-                <span className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-[11px] text-zinc-400">
-                  Edital: <strong className="text-zinc-200">{examMap.get(activeCycle.exam_id)?.name}</strong>
+                <span className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-[11px] text-slate-600 dark:text-zinc-400">
+                  Edital: <strong className="text-slate-800 dark:text-zinc-200">{examMap.get(activeCycle.exam_id)?.name}</strong>
                 </span>
               )}
 
@@ -401,7 +401,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                 type="button"
                 title="Editar ciclo"
                 onClick={() => openEditCycle(activeCycle)}
-                className="rounded-lg border border-zinc-800 bg-zinc-950 p-2 text-zinc-400 hover:text-zinc-100"
+                className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100"
               >
                 <Pencil className="h-3.5 w-3.5" />
               </button>
@@ -409,7 +409,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                 type="button"
                 title="Excluir ciclo"
                 onClick={() => void handleDeleteCycle(activeCycle)}
-                className="rounded-lg border border-zinc-800 bg-zinc-950 p-2 text-zinc-400 hover:border-rose-500/40 hover:text-rose-300"
+                className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2 text-slate-600 dark:text-zinc-400 hover:border-rose-400 dark:hover:border-rose-500/40 hover:text-rose-700 dark:hover:text-rose-300"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -420,7 +420,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
               <div
                 role="group"
                 aria-label="Modo do ciclo"
-                className="inline-flex rounded-xl border border-zinc-800 bg-zinc-950 p-0.5 text-xs"
+                className="inline-flex rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-0.5 text-xs"
               >
                 <button
                   id="cycle-mode-rounds"
@@ -428,8 +428,8 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                   onClick={() => void updateStudyCycle(activeCycle.id, { mode: 'rounds' })}
                   className={`rounded-lg px-3 py-1.5 font-medium transition ${
                     activeCycle.mode === 'rounds'
-                      ? 'bg-zinc-800 text-zinc-50'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'bg-white shadow-xs dark:bg-zinc-800 text-slate-900 dark:text-zinc-50'
+                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   Rodada em Blocos
@@ -440,8 +440,8 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                   onClick={() => void updateStudyCycle(activeCycle.id, { mode: 'deficit' })}
                   className={`rounded-lg px-3 py-1.5 font-medium transition ${
                     activeCycle.mode === 'deficit'
-                      ? 'bg-zinc-800 text-zinc-50'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'bg-white shadow-xs dark:bg-zinc-800 text-slate-900 dark:text-zinc-50'
+                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   Déficit Percentual
@@ -458,7 +458,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                       deficit_window_days: Number(e.target.value),
                     })
                   }
-                  className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 focus:border-emerald-500 focus:outline-none"
+                  className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-1.5 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
                 >
                   {DEFICIT_WINDOW_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -472,19 +472,19 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
 
           {/* Hero Card: Next Suggested Subject OR Round Completed */}
           {evaluated && evaluated.items.length > 0 && (
-            <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <section className="rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-100/70 dark:bg-zinc-900/60 p-5">
               {activeCycle.mode === 'rounds' && evaluated.isRoundCompleted ? (
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-start gap-3">
-                    <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-400" />
+                    <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
                     <div>
-                      <span className="text-[11px] font-semibold tracking-wider text-emerald-400 uppercase">
+                      <span className="text-[11px] font-semibold tracking-wider text-emerald-600 dark:text-emerald-400 uppercase">
                         Rodada Concluída
                       </span>
-                      <h2 className="mt-0.5 text-lg font-semibold text-zinc-50 tabular-nums">
+                      <h2 className="mt-0.5 text-lg font-semibold text-slate-900 dark:text-zinc-50 tabular-nums">
                         Você completou 100% da Rodada {activeCycle.current_round}!
                       </h2>
-                      <p className="mt-1 text-xs text-zinc-400 tabular-nums">
+                      <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400 tabular-nums">
                         Total da rodada: {formatDurationCompact(evaluated.totalTargetMinutes * 60)} cumpridos em {evaluated.items.length} blocos.
                       </p>
                     </div>
@@ -494,7 +494,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                     id="btn-start-next-round"
                     type="button"
                     onClick={() => void handleStartNextRound(false)}
-                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
+                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 px-5 py-3 text-xs font-semibold text-white dark:text-zinc-950 transition hover:bg-emerald-500 dark:hover:bg-emerald-400"
                   >
                     <RotateCw className="h-4 w-4" />
                     Iniciar Rodada {activeCycle.current_round + 1}
@@ -504,11 +504,11 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-semibold tracking-wider text-emerald-400 uppercase">
+                      <span className="text-[11px] font-semibold tracking-wider text-emerald-600 dark:text-emerald-400 uppercase">
                         Próxima Matéria do Ciclo
                       </span>
                       {activeCycle.mode === 'rounds' && (
-                        <span className="rounded-md bg-zinc-800 px-2 py-0.5 font-mono-tabular text-[11px] text-zinc-300">
+                        <span className="rounded-md bg-slate-200/85 dark:bg-zinc-800 px-2 py-0.5 font-mono-tabular text-[11px] text-slate-700 dark:text-zinc-300">
                           Rodada {activeCycle.current_round} • {Math.round(evaluated.roundOverallProgressPct)}%
                         </span>
                       )}
@@ -518,12 +518,12 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                         className="h-3.5 w-3.5 shrink-0 rounded-full"
                         style={{ backgroundColor: evaluated.suggestedNext.subjectColorHex }}
                       />
-                      <h2 className="truncate text-xl font-semibold text-zinc-50">
+                      <h2 className="truncate text-xl font-semibold text-slate-900 dark:text-zinc-50">
                         {evaluated.suggestedNext.subjectName}
                       </h2>
                     </div>
                     {evaluated.suggestedReason && (
-                      <p className="mt-1 text-xs text-zinc-400 tabular-nums">
+                      <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400 tabular-nums">
                         {evaluated.suggestedReason}
                       </p>
                     )}
@@ -534,7 +534,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                       <button
                         type="button"
                         onClick={() => void handleStartNextRound(true)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3.5 py-2.5 text-xs font-medium text-slate-700 dark:text-zinc-300 transition hover:bg-slate-200/80 dark:hover:bg-zinc-800"
                       >
                         <RotateCw className="h-3.5 w-3.5" />
                         Avançar Rodada
@@ -546,7 +546,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                       onClick={() =>
                         void handleStudySubjectNow(evaluated.suggestedNext!.item.subject_id)
                       }
-                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 px-5 py-2.5 text-xs font-semibold text-white dark:text-zinc-950 transition hover:bg-emerald-500 dark:hover:bg-emerald-400"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
                       Estudar Agora
@@ -558,15 +558,15 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
           )}
 
           {/* Ordered Items List + Add Item Form */}
-          <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-5">
+          <section className="rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-5">
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-zinc-100">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                   Disciplinas do Ciclo ({evaluated?.items.length ?? 0})
                 </h2>
-                <p className="mt-0.5 text-xs text-zinc-400 tabular-nums">
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400 tabular-nums">
                   Carga total do ciclo:{' '}
-                  <strong className="text-zinc-200">
+                  <strong className="text-slate-800 dark:text-zinc-200">
                     {formatDurationCompact((evaluated?.totalTargetMinutes ?? 0) * 60)}
                   </strong>
                   {activeCycle.mode === 'deficit' && evaluated
@@ -583,7 +583,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                   aria-label="Escolher disciplina para adicionar ao ciclo"
                   value={newSubjectId || subjects[0]?.id || ''}
                   onChange={(e) => setNewSubjectId(e.target.value)}
-                  className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 focus:border-emerald-500 focus:outline-none"
+                  className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
                 >
                   {subjects.length === 0 ? (
                     <option value="">Sem disciplinas cadastradas</option>
@@ -596,7 +596,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                   )}
                 </select>
 
-                <div className="flex items-center rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-1.5">
+                <div className="flex items-center rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5">
                   <input
                     id="cycle-item-target-minutes"
                     type="number"
@@ -607,16 +607,16 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                     value={newTargetMinutes}
                     onChange={(e) => setNewTargetMinutes(e.target.value)}
                     aria-label="Minutos alvo"
-                    className="font-mono-tabular w-14 bg-transparent text-right text-xs font-semibold text-zinc-100 focus:outline-none"
+                    className="font-mono-tabular w-14 bg-transparent text-right text-xs font-semibold text-slate-900 dark:text-zinc-100 focus:outline-none"
                   />
-                  <span className="ml-1 text-[11px] text-zinc-500">min</span>
+                  <span className="ml-1 text-[11px] text-slate-500 dark:text-zinc-500">min</span>
                 </div>
 
                 <button
                   id="btn-add-cycle-item"
                   type="submit"
                   disabled={subjects.length === 0}
-                  className="inline-flex items-center gap-1 rounded-xl bg-zinc-100 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-45"
+                  className="inline-flex items-center gap-1 rounded-xl bg-slate-900 dark:bg-zinc-100 px-3.5 py-2 text-xs font-semibold text-white dark:text-zinc-950 transition hover:bg-slate-800 dark:hover:bg-white disabled:opacity-45"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Adicionar
@@ -625,7 +625,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
             </div>
 
             {!evaluated || evaluated.items.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 p-8 text-center text-xs text-zinc-500">
+              <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/40 p-8 text-center text-xs text-slate-500 dark:text-zinc-500">
                 Adicione disciplinas acima para montar seu ciclo de estudos.
               </div>
             ) : (
@@ -634,18 +634,18 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                   const isSuggested = evaluated.suggestedNext?.item.id === row.item.id;
                   const deficitTone =
                     row.deficitPct > 1
-                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                      ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
                       : row.deficitPct < -1
-                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                        : 'bg-zinc-800 text-zinc-300 border-zinc-700';
+                        ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+                        : 'bg-slate-200/85 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-300 dark:border-zinc-700';
 
                   return (
                     <li
                       key={row.item.id}
                       className={`rounded-xl border p-3.5 transition ${
                         isSuggested
-                          ? 'border-zinc-700 bg-zinc-900/90'
-                          : 'border-zinc-800/80 bg-zinc-950/50 hover:bg-zinc-900/50'
+                          ? 'border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900/90'
+                          : 'border-slate-200 dark:border-zinc-800/80 bg-slate-50 dark:bg-zinc-950/50 hover:bg-slate-100 dark:hover:bg-zinc-900/50'
                       }`}
                     >
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -657,7 +657,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                               disabled={idx === 0}
                               onClick={() => void handleMoveItem(idx, -1)}
                               aria-label="Mover para cima"
-                              className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-25"
+                              className="rounded p-0.5 text-slate-500 dark:text-zinc-500 hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-200 disabled:opacity-25"
                             >
                               <ArrowUp className="h-3.5 w-3.5" />
                             </button>
@@ -666,7 +666,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                               disabled={idx === evaluated.items.length - 1}
                               onClick={() => void handleMoveItem(idx, 1)}
                               aria-label="Mover para baixo"
-                              className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-25"
+                              className="rounded p-0.5 text-slate-500 dark:text-zinc-500 hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-200 disabled:opacity-25"
                             >
                               <ArrowDown className="h-3.5 w-3.5" />
                             </button>
@@ -679,24 +679,24 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
 
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="truncate text-sm font-medium text-zinc-100">
+                              <span className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">
                                 {row.subjectName}
                               </span>
-                              <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
+                              <span className="rounded bg-slate-200/85 dark:bg-zinc-800 px-1.5 py-0.5 text-[10px] text-slate-600 dark:text-zinc-400">
                                 {row.subjectShortName}
                               </span>
                               {isSuggested && (
-                                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                                <span className="rounded-full bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                                   Sugerida
                                 </span>
                               )}
                             </div>
 
                             {activeCycle.mode === 'rounds' ? (
-                              <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-zinc-400 tabular-nums">
+                              <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-slate-600 dark:text-zinc-400 tabular-nums">
                                 <span>
                                   Estudado:{' '}
-                                  <strong className="text-zinc-200">
+                                  <strong className="text-slate-800 dark:text-zinc-200">
                                     {Math.round(row.roundStudiedMinutes)}m
                                   </strong>{' '}
                                   / {row.item.target_minutes}m
@@ -708,16 +708,16 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                                 </span>
                               </div>
                             ) : (
-                              <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-zinc-400 tabular-nums">
+                              <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-slate-600 dark:text-zinc-400 tabular-nums">
                                 <span>
                                   Alvo:{' '}
-                                  <strong className="text-zinc-200">
+                                  <strong className="text-slate-800 dark:text-zinc-200">
                                     {row.targetPct.toFixed(1).replace('.', ',')}%
                                   </strong>
                                 </span>
                                 <span>
                                   Realizado:{' '}
-                                  <strong className="text-zinc-200">
+                                  <strong className="text-slate-800 dark:text-zinc-200">
                                     {row.actualPct.toFixed(1).replace('.', ',')}%
                                   </strong>{' '}
                                   ({Math.round(row.windowStudiedMinutes)}m)
@@ -739,7 +739,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                             </span>
                           )}
 
-                          <div className="flex items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1">
+                          <div className="flex items-center rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2 py-1">
                             <input
                               type="number"
                               inputMode="numeric"
@@ -754,15 +754,15 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                                   void updateCycleItem(row.item.id, { target_minutes: val });
                                 }
                               }}
-                              className="font-mono-tabular w-12 bg-transparent text-right text-xs font-semibold text-zinc-200 focus:outline-none"
+                              className="font-mono-tabular w-12 bg-transparent text-right text-xs font-semibold text-slate-800 dark:text-zinc-200 focus:outline-none"
                             />
-                            <span className="ml-1 text-[10px] text-zinc-500">m</span>
+                            <span className="ml-1 text-[10px] text-slate-500 dark:text-zinc-500">m</span>
                           </div>
 
                           <button
                             type="button"
                             onClick={() => void handleStudySubjectNow(row.item.subject_id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 transition hover:border-emerald-500/40 hover:text-emerald-300"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-[11px] font-medium text-slate-800 dark:text-zinc-200 transition hover:border-emerald-400 dark:hover:border-emerald-500/40 hover:text-emerald-700 dark:hover:text-emerald-300"
                           >
                             <Play className="h-3 w-3" />
                             Estudar
@@ -772,7 +772,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                             type="button"
                             title="Remover do ciclo"
                             onClick={() => void softDeleteCycleItem(row.item.id)}
-                            className="rounded-lg p-1.5 text-zinc-500 hover:bg-rose-500/10 hover:text-rose-300"
+                            className="rounded-lg p-1.5 text-slate-500 dark:text-zinc-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -782,7 +782,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                       {/* Progress / Comparison Bar */}
                       {activeCycle.mode === 'rounds' ? (
                         <div className="mt-3 flex items-center gap-3">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/85 dark:bg-zinc-800">
                             <div
                               className={`h-full rounded-full transition-all duration-300 ${
                                 row.progressPct >= 100 ? 'bg-emerald-400' : 'bg-emerald-500'
@@ -790,16 +790,16 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                               style={{ width: `${row.progressPct}%` }}
                             />
                           </div>
-                          <span className="font-mono-tabular w-10 text-right text-[11px] font-semibold text-zinc-300">
+                          <span className="font-mono-tabular w-10 text-right text-[11px] font-semibold text-slate-700 dark:text-zinc-300">
                             {Math.round(row.progressPct)}%
                           </span>
                         </div>
                       ) : (
                         <div className="mt-3 space-y-1">
-                          <div className="relative h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+                          <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-200/85 dark:bg-zinc-800">
                             {/* Target marker */}
                             <div
-                              className="absolute inset-y-0 z-10 w-0.5 bg-zinc-200"
+                              className="absolute inset-y-0 z-10 w-0.5 bg-slate-700 dark:bg-zinc-200"
                               style={{ left: `${Math.min(100, row.targetPct)}%` }}
                               title={`Alvo: ${row.targetPct.toFixed(1)}%`}
                             />

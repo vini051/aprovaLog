@@ -101,18 +101,18 @@ export function StudyPage() {
 
   const statusTone = isRunning
     ? activeTimer.pomodoro_phase === 'break' && isPomodoro
-      ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+      ? 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
+      : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
     : isPaused
-      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-      : 'bg-zinc-900 text-zinc-400 border-zinc-800';
+      ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+      : 'bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-zinc-800';
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">Estudar</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">Estudar</h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">
             Cronômetro resiliente a recarregamento com Web Worker dedicado para Pomodoro em segundo plano.
           </p>
         </div>
@@ -121,28 +121,28 @@ export function StudyPage() {
           id="btn-study-manual-entry"
           type="button"
           onClick={() => openManualSessionModal()}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-800"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-slate-900 dark:text-zinc-100 transition hover:bg-slate-200/80 dark:hover:bg-zinc-800"
         >
-          <PlusCircle className="h-4 w-4 text-emerald-400" />
+          <PlusCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           Lançamento Manual Retroativo
         </button>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Main Timer Panel */}
-        <section className="flex flex-col justify-between rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-6 lg:col-span-7">
+        <section className="flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-6 lg:col-span-7">
           <div>
             {/* Mode Switcher & Phase Controls */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex rounded-xl border border-zinc-800 bg-zinc-950 p-1 text-xs">
+              <div className="inline-flex rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-1 text-xs">
                 <button
                   id="timer-mode-free"
                   type="button"
                   onClick={() => void switchTimerMode('free')}
                   className={`rounded-lg px-3.5 py-1.5 font-medium transition ${
                     !isPomodoro
-                      ? 'bg-zinc-800 text-zinc-50'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'bg-white shadow-xs dark:bg-zinc-800 text-slate-900 dark:text-zinc-50'
+                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   Modo Livre
@@ -153,8 +153,8 @@ export function StudyPage() {
                   onClick={() => void switchTimerMode('pomodoro')}
                   className={`tabular-nums rounded-lg px-3.5 py-1.5 font-medium transition ${
                     isPomodoro
-                      ? 'bg-zinc-800 text-zinc-50'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'bg-white shadow-xs dark:bg-zinc-800 text-slate-900 dark:text-zinc-50'
+                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   Pomodoro ({settings.pomodoro_work_minutes}/{settings.pomodoro_break_minutes}m)
@@ -175,8 +175,8 @@ export function StudyPage() {
                   onClick={() => void switchPomodoroPhase('work')}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                     activeTimer.pomodoro_phase === 'work'
-                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                      : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200'
+                      ? 'border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/60 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <Flame className="h-3.5 w-3.5" />
@@ -187,8 +187,8 @@ export function StudyPage() {
                   onClick={() => void switchPomodoroPhase('break')}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                     activeTimer.pomodoro_phase === 'break'
-                      ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-                      : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200'
+                      ? 'border-sky-300 dark:border-sky-500/40 bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                      : 'border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/60 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <Coffee className="h-3.5 w-3.5" />
@@ -201,14 +201,14 @@ export function StudyPage() {
             <div className="my-10 flex flex-col items-center justify-center text-center">
               <div
                 id="timer-clock-display"
-                className="font-mono-tabular text-6xl font-semibold tracking-tight text-zinc-50 sm:text-7xl"
+                className="font-mono-tabular text-6xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50 sm:text-7xl"
               >
                 {primaryClockDisplay}
               </div>
 
               {isPomodoro && (
                 <div className="mt-4 w-full max-w-sm">
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/85 dark:bg-zinc-800">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
                         activeTimer.pomodoro_phase === 'work'
@@ -218,7 +218,7 @@ export function StudyPage() {
                       style={{ width: `${pomodoroProgress}%` }}
                     />
                   </div>
-                  <div className="mt-2 flex items-center justify-between text-xs text-zinc-500 tabular-nums">
+                  <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-500 tabular-nums">
                     <span>Decorrido: {formatClockMs(displayElapsedMs)}</span>
                     <span>Alvo: {formatClockMs(activeTimer.phase_target_ms)}</span>
                   </div>
@@ -226,7 +226,7 @@ export function StudyPage() {
               )}
 
               {pomodoroPhaseCompleted && isPomodoro && (
-                <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-medium text-emerald-300">
+                <div className="mt-4 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/80 dark:bg-emerald-500/10 px-4 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                   {activeTimer.pomodoro_phase === 'work'
                     ? 'Bloco de foco concluído! Inicie uma pausa ou finalize a sessão.'
                     : 'Pausa encerrada! Alterne para Foco para continuar estudando.'}
@@ -241,7 +241,7 @@ export function StudyPage() {
                   id="btn-timer-start"
                   type="button"
                   onClick={() => void startTimer()}
-                  className="inline-flex min-w-[148px] items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
+                  className="inline-flex min-w-[148px] items-center justify-center gap-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 px-6 py-3 text-sm font-semibold text-white dark:text-zinc-950 transition hover:bg-emerald-500 dark:hover:bg-emerald-400"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   {isPaused ? 'Retomar' : 'Iniciar'}
@@ -251,7 +251,7 @@ export function StudyPage() {
                   id="btn-timer-pause"
                   type="button"
                   onClick={() => void pauseTimer()}
-                  className="inline-flex min-w-[148px] items-center justify-center gap-2 rounded-xl bg-amber-400 px-6 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-amber-300"
+                  className="inline-flex min-w-[148px] items-center justify-center gap-2 rounded-xl bg-amber-500 dark:bg-amber-400 px-6 py-3 text-sm font-semibold text-white dark:text-zinc-950 transition hover:bg-amber-400 dark:hover:bg-amber-300"
                 >
                   <Pause className="h-4 w-4 fill-current" />
                   Pausar
@@ -264,7 +264,7 @@ export function StudyPage() {
                     id="btn-timer-finish"
                     type="button"
                     onClick={openFinishTimerModal}
-                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-5 py-3 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/12 px-5 py-3 text-sm font-semibold text-emerald-700 dark:text-emerald-300 transition hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
                   >
                     <CheckSquare className="h-4 w-4" />
                     Finalizar Sessão
@@ -275,7 +275,7 @@ export function StudyPage() {
                     type="button"
                     onClick={() => void discardTimer()}
                     title="Zerar cronômetro"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3 text-sm font-medium text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-4 py-3 text-sm font-medium text-slate-600 dark:text-zinc-400 transition hover:border-slate-300 dark:hover:border-zinc-700 hover:text-slate-900 dark:hover:text-zinc-200"
                   >
                     <RotateCcw className="h-4 w-4" />
                     Zerar
@@ -286,20 +286,20 @@ export function StudyPage() {
           </div>
 
           {/* Utility toggles bar */}
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-4 text-xs">
-            <label className="inline-flex cursor-pointer items-center gap-2.5 text-zinc-300">
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-zinc-800/80 pt-4 text-xs">
+            <label className="inline-flex cursor-pointer items-center gap-2.5 text-slate-700 dark:text-zinc-300">
               <input
                 type="checkbox"
                 checked={wakeLockEnabled}
                 disabled={!wakeLockSupported}
                 onChange={(e) => setWakeLockEnabled(e.target.checked)}
-                className="h-4 w-4 rounded border-zinc-700 bg-zinc-950 accent-emerald-500 disabled:opacity-40"
+                className="h-4 w-4 rounded border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 accent-emerald-500 disabled:opacity-40"
               />
-              <Sun className="h-3.5 w-3.5 text-zinc-400" />
+              <Sun className="h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
               <span>
                 Manter tela ativa
                 {!wakeLockSupported && (
-                  <span className="ml-1 text-zinc-500">(indisponível neste navegador)</span>
+                  <span className="ml-1 text-slate-500 dark:text-zinc-500">(indisponível neste navegador)</span>
                 )}
               </span>
             </label>
@@ -308,7 +308,7 @@ export function StudyPage() {
               <button
                 type="button"
                 onClick={() => playPomodoroChime('work')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-zinc-400 transition hover:text-zinc-200"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-slate-600 dark:text-zinc-400 transition hover:text-slate-900 dark:hover:text-zinc-200"
                 title="Testar alerta sonoro (Web Audio API)"
               >
                 <Volume2 className="h-3.5 w-3.5" />
@@ -321,8 +321,8 @@ export function StudyPage() {
                   onClick={() => void requestNotifications()}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 transition ${
                     notificationPermission === 'granted'
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                      : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                      ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/80 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   {notificationPermission === 'granted' ? (
@@ -340,10 +340,10 @@ export function StudyPage() {
         </section>
 
         {/* Session Context Configuration Panel */}
-        <section className="space-y-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-5 lg:col-span-5">
+        <section className="space-y-4 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-5 lg:col-span-5">
           <div>
-            <h2 className="text-sm font-semibold text-zinc-100">Contexto da Sessão Atual</h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Contexto da Sessão Atual</h2>
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400">
               Pré-preenchido automaticamente ao clicar em Finalizar Sessão.
             </p>
           </div>
@@ -352,7 +352,7 @@ export function StudyPage() {
             <div>
               <label
                 htmlFor="timer-exam-select"
-                className="mb-1.5 block text-xs font-medium text-zinc-400"
+                className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
               >
                 Edital (Opcional)
               </label>
@@ -360,7 +360,7 @@ export function StudyPage() {
                 id="timer-exam-select"
                 value={activeTimer.exam_id ?? ''}
                 onChange={(e) => void updateTimerSetup({ exam_id: e.target.value || null })}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Sem edital específico</option>
                 {exams.map((exam) => (
@@ -374,7 +374,7 @@ export function StudyPage() {
             <div>
               <label
                 htmlFor="timer-subject-select"
-                className="mb-1.5 block text-xs font-medium text-zinc-400"
+                className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
               >
                 Disciplina
               </label>
@@ -387,7 +387,7 @@ export function StudyPage() {
                     selected_topic_ids: [],
                   })
                 }
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Selecione uma disciplina...</option>
                 {subjects.map((subj) => (
@@ -399,7 +399,7 @@ export function StudyPage() {
             </div>
 
             <div>
-              <span className="mb-1.5 block text-xs font-medium text-zinc-400">
+              <span className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400">
                 Tipo de Estudo
               </span>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
@@ -412,8 +412,8 @@ export function StudyPage() {
                       onClick={() => void updateTimerSetup({ study_type: st })}
                       className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                         active
-                          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
-                          : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:text-zinc-200'
+                          ? 'border-emerald-500/50 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                          : 'border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/70 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                       }`}
                     >
                       {STUDY_TYPE_LABELS[st]}
@@ -425,7 +425,7 @@ export function StudyPage() {
 
             {activeTimer.subject_id && (
               <div>
-                <span className="mb-1.5 block text-xs font-medium text-zinc-400">
+                <span className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400">
                   Assuntos ({activeTimer.selected_topic_ids.length} selecionado
                   {activeTimer.selected_topic_ids.length === 1 ? '' : 's'})
                 </span>

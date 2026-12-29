@@ -22,11 +22,27 @@ import { toLocalDateKey } from '../domain/streak';
 import {
   getLastSyncedAt,
   getSyncLogs,
+  hydrateGitHubConfigFromStorage,
   isGitHubConfigured,
   loadGitHubConfig,
+  saveGitHubConfigPersisted,
   syncWithGitHub,
 } from '../services/githubSync';
+import {
+  loadAutoSyncEnabled,
+  loadLastAutoSyncAt,
+  saveAutoSyncEnabled,
+} from '../services/localStore';
 import { notifySwUpdaterTimerStatus } from '../services/pwaUpdater';
+import {
+  applyThemeWithFade,
+  getNextThemePreference,
+  getSystemPrefersDark,
+  loadThemePreference,
+  resolveThemePreference,
+  type ResolvedTheme,
+  type ThemePreference,
+} from '../services/theme';
 import {
   DEFAULT_ACTIVE_TIMER,
   normalizeAppSettings,
@@ -37,7 +53,7 @@ import {
   type StudyType,
   type TimerMode,
 } from '../types/domain';
-import type { SyncLogEntry, SyncStatusState } from '../types/sync';
+import type { GitHubSyncConfig, SyncLogEntry, SyncStatusState } from '../types/sync';
 import type { TimerWorkerCommand, TimerWorkerEvent } from '../workers/timer.worker';
 import {
   playPomodoroChime,
@@ -45,6 +61,8 @@ import {
   showPomodoroNotification,
 } from '../workers/sound';
 import { createWakeLockController, type WakeLockController } from '../workers/wakeLock';
+
+const AUTO_SYNC_MIN_INTERVAL_MS = 5 * 60 * 1000;
 
 export interface ToastItem {
   id: string;
@@ -113,8 +131,19 @@ interface AppContextValue {
   closeSessionModal: () => void;
   completeTimerAfterSave: () => Promise<void>;
 
-  // Sync
+  // Theme (local-only per device)
+  themePreference: ThemePreference;
+  resolvedTheme: ResolvedTheme;
+  setThemePreference: (next: ThemePreference) => void;
+  cycleTheme: () => void;
+
+  // Sync & Credentials (local-only per device)
   isOnline: boolean;
+  githubConfig: GitHubSyncConfig;
+  githubConfigHydrated: boolean;
+  updateGitHubCredentials: (config: GitHubSyncConfig) => Promise<GitHubSyncConfig>;
+  autoSyncEnabled: boolean;
+  setAutoSyncEnabled: (enabled: boolean) => void;
   syncStatus: SyncStatusState;
   dirtyCount: number;
   lastSyncedAt: string | null;
@@ -122,7 +151,10 @@ interface AppContextValue {
   syncLogModalOpen: boolean;
   setSyncLogModalOpen: (open: boolean) => void;
   refreshSyncMeta: () => Promise<void>;
-  triggerSync: () => Promise<void>;
+  triggerSync: (options?: {
+    silent?: boolean;
+    configOverride?: GitHubSyncConfig;
+  }) => Promise<boolean>;
 
   // Toasts
   toasts: ToastItem[];
@@ -143,11 +175,25 @@ function computeLiveElapsedMs(timer: ActiveTimer): number {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
+  const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() =>
+    loadThemePreference(),
+  );
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
+    resolveThemePreference(loadThemePreference(), getSystemPrefersDark()),
+  );
+
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
+  const [githubConfig, setGithubConfig] = useState<GitHubSyncConfig>(() => loadGitHubConfig());
+  const [githubConfigHydrated, setGithubConfigHydrated] = useState(false);
+  const [autoSyncEnabled, setAutoSyncEnabledState] = useState<boolean>(() =>
+    loadAutoSyncEnabled(),
+  );
+
   const [syncStatus, setSyncStatus] = useState<SyncStatusState>('idle');
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const syncInFlightRef = useRef(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => loadLastAutoSyncAt());
   const [syncLogs, setSyncLogs] = useState<SyncLogEntry[]>(() => getSyncLogs());
   const [syncLogModalOpen, setSyncLogModalOpen] = useState(false);
 
@@ -270,11 +316,78 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  // Initialize Dexie singletons + persistent storage on mount
+  const setThemePreference = useCallback((next: ThemePreference) => {
+    setThemePreferenceState(next);
+    const nextResolved = applyThemeWithFade(next, { persist: true });
+    setResolvedTheme(nextResolved);
+  }, []);
+
+  const cycleTheme = useCallback(() => {
+    setThemePreference(getNextThemePreference(themePreference));
+  }, [setThemePreference, themePreference]);
+
+  // Keep DOM synchronized on mount and listen to OS theme changes when preference === 'system'
   useEffect(() => {
-    void ensureInitialRecords();
-    void requestPersistentStorage();
-    void getLastSyncedAt().then(setLastSyncedAt);
+    const currentResolved = applyThemeWithFade(themePreference, {
+      persist: false,
+      skipAnimation: true,
+    });
+    setResolvedTheme(currentResolved);
+
+    if (
+      themePreference !== 'system' ||
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function'
+    ) {
+      return;
+    }
+
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleSystemThemeChange = () => {
+      const updated = applyThemeWithFade('system', { persist: false });
+      setResolvedTheme(updated);
+    };
+
+    mq.addEventListener('change', handleSystemThemeChange);
+    return () => mq.removeEventListener('change', handleSystemThemeChange);
+  }, [themePreference]);
+
+  const updateGitHubCredentials = useCallback(async (config: GitHubSyncConfig) => {
+    const saved = await saveGitHubConfigPersisted(config);
+    setGithubConfig(saved);
+    return saved;
+  }, []);
+
+  const setAutoSyncEnabled = useCallback((enabled: boolean) => {
+    saveAutoSyncEnabled(enabled);
+    setAutoSyncEnabledState(enabled);
+  }, []);
+
+  // Initialize Dexie singletons, persistent storage, and hydrate redundant GitHub credentials on mount
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      await ensureInitialRecords();
+      void requestPersistentStorage();
+      const [hydratedConfig, metaLastSync] = await Promise.all([
+        hydrateGitHubConfigFromStorage(),
+        getLastSyncedAt(),
+      ]);
+      if (cancelled) return;
+      setGithubConfig(hydratedConfig);
+      setGithubConfigHydrated(true);
+      const localAutoSync = loadLastAutoSyncAt();
+      const latest =
+        metaLastSync && localAutoSync
+          ? metaLastSync > localAutoSync
+            ? metaLastSync
+            : localAutoSync
+          : metaLastSync ?? localAutoSync;
+      setLastSyncedAt(latest);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Online / Offline listener
@@ -627,50 +740,118 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Sync trigger
   const refreshSyncMeta = useCallback(async () => {
-    const latest = await getLastSyncedAt();
+    const latestMeta = await getLastSyncedAt();
+    const latestAuto = loadLastAutoSyncAt();
+    const latest =
+      latestMeta && latestAuto
+        ? latestMeta > latestAuto
+          ? latestMeta
+          : latestAuto
+        : latestMeta ?? latestAuto;
     setLastSyncedAt(latest);
     setSyncLogs(getSyncLogs());
   }, []);
 
-  const triggerSync = useCallback(async () => {
-    if (syncStatus === 'syncing') return;
-    if (!isOnline) {
-      setSyncStatus('offline');
-      pushToast({
-        tone: 'warning',
-        message: 'Você está offline. As alterações estão seguras no IndexedDB local.',
-      });
+  const triggerSync = useCallback(
+    async (options?: { silent?: boolean; configOverride?: GitHubSyncConfig }): Promise<boolean> => {
+      const silent = options?.silent ?? false;
+      if (syncInFlightRef.current) return false;
+
+      const onlineNow = typeof navigator !== 'undefined' ? navigator.onLine : isOnline;
+      if (!onlineNow) {
+        setSyncStatus('offline');
+        if (!silent) {
+          pushToast({
+            tone: 'warning',
+            message: 'Você está offline. As alterações estão seguras no IndexedDB local.',
+          });
+        }
+        return false;
+      }
+
+      const cfg = options?.configOverride ?? loadGitHubConfig();
+      if (!isGitHubConfigured(cfg)) {
+        if (!silent) {
+          pushToast({
+            tone: 'warning',
+            message: 'Configure seu repositório GitHub e PAT em Configurações para sincronizar.',
+          });
+        }
+        return false;
+      }
+
+      syncInFlightRef.current = true;
+      setSyncStatus('syncing');
+      try {
+        const result = await syncWithGitHub(cfg);
+        await refreshSyncMeta();
+
+        if (result.ok) {
+          setSyncStatus('success');
+          if (!silent) {
+            pushToast({
+              tone: 'success',
+              message: `Sync concluído (${result.filesPulled} baixado(s), ${result.filesPushed} enviado(s)).`,
+            });
+          }
+          return true;
+        }
+
+        const stillOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+        setSyncStatus(stillOnline ? 'error' : 'offline');
+        if (!silent) {
+          pushToast({
+            tone: 'error',
+            message: result.error ?? 'Erro ao sincronizar com o GitHub.',
+            durationMs: 6000,
+          });
+        }
+        return false;
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    },
+    [isOnline, pushToast, refreshSyncMeta],
+  );
+
+  // Silent auto-sync once after initial local hydration on app open (never blocks offline rendering)
+  const startupAutoSyncRanRef = useRef(false);
+  useEffect(() => {
+    if (!githubConfigHydrated || startupAutoSyncRanRef.current) return;
+    startupAutoSyncRanRef.current = true;
+
+    if (!autoSyncEnabled || !isGitHubConfigured(githubConfig)) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    const timerId = setTimeout(() => {
+      void triggerSync({ silent: true, configOverride: githubConfig });
+    }, 350);
+    return () => clearTimeout(timerId);
+  }, [autoSyncEnabled, githubConfig, githubConfigHydrated, triggerSync]);
+
+  // Silent auto-sync when returning to the app via visibilitychange after >= 5 minutes
+  useEffect(() => {
+    if (!githubConfigHydrated || !autoSyncEnabled || !isGitHubConfigured(githubConfig)) {
       return;
     }
 
-    const cfg = loadGitHubConfig();
-    if (!isGitHubConfigured(cfg)) {
-      pushToast({
-        tone: 'warning',
-        message: 'Configure seu repositório GitHub e PAT em Configurações para sincronizar.',
-      });
-      return;
-    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (syncInFlightRef.current) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
-    setSyncStatus('syncing');
-    const result = await syncWithGitHub(cfg);
-    await refreshSyncMeta();
+      const lastSuccessIso = loadLastAutoSyncAt() ?? lastSyncedAt;
+      const lastSuccessMs = lastSuccessIso ? Date.parse(lastSuccessIso) : 0;
+      const elapsedMs = Number.isNaN(lastSuccessMs) ? Infinity : Date.now() - lastSuccessMs;
 
-    if (result.ok) {
-      setSyncStatus('success');
-      pushToast({
-        tone: 'success',
-        message: `Sync concluído (${result.filesPulled} baixado(s), ${result.filesPushed} enviado(s)).`,
-      });
-    } else {
-      setSyncStatus('error');
-      pushToast({
-        tone: 'error',
-        message: result.error ?? 'Erro ao sincronizar com o GitHub.',
-        durationMs: 6000,
-      });
-    }
-  }, [isOnline, pushToast, refreshSyncMeta, syncStatus]);
+      if (elapsedMs >= AUTO_SYNC_MIN_INTERVAL_MS) {
+        void triggerSync({ silent: true, configOverride: githubConfig });
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [autoSyncEnabled, githubConfig, githubConfigHydrated, lastSyncedAt, triggerSync]);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -698,7 +879,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openEditSessionModal,
       closeSessionModal,
       completeTimerAfterSave,
+      themePreference,
+      resolvedTheme,
+      setThemePreference,
+      cycleTheme,
       isOnline,
+      githubConfig,
+      githubConfigHydrated,
+      updateGitHubCredentials,
+      autoSyncEnabled,
+      setAutoSyncEnabled,
       syncStatus,
       dirtyCount,
       lastSyncedAt,
@@ -735,7 +925,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openEditSessionModal,
       closeSessionModal,
       completeTimerAfterSave,
+      themePreference,
+      resolvedTheme,
+      setThemePreference,
+      cycleTheme,
       isOnline,
+      githubConfig,
+      githubConfigHydrated,
+      updateGitHubCredentials,
+      autoSyncEnabled,
+      setAutoSyncEnabled,
       syncStatus,
       dirtyCount,
       lastSyncedAt,

@@ -5,6 +5,7 @@ import type {
   CycleItem,
   Exam,
   ExamTopic,
+  LocalKvEntry,
   PendingTombstone,
   SpacedReview,
   StudyCycle,
@@ -29,6 +30,9 @@ export class AprovaLogDB extends Dexie {
   study_cycles!: EntityTable<StudyCycle, 'id'>;
   cycle_items!: EntityTable<CycleItem, 'id'>;
   spaced_reviews!: EntityTable<SpacedReview, 'id'>;
+
+  // Local-only redundant KV store (NEVER synced to GitHub or exported in public backups)
+  local_kv!: EntityTable<LocalKvEntry, 'key'>;
 
   constructor(name = 'AprovaLogDB') {
     super(name);
@@ -60,6 +64,23 @@ export class AprovaLogDB extends Dexie {
       study_cycles: 'id, exam_id, updated_at',
       cycle_items: 'id, cycle_id, subject_id, sort_order, updated_at',
       spaced_reviews: 'id, topic_id, status, scheduled_for_date, updated_at',
+    });
+
+    // v3 adds local_kv for redundant local credential persistence without touching any existing table
+    this.version(3).stores({
+      exams: 'id, updated_at',
+      subjects: 'id, name, updated_at',
+      topics: 'id, subject_id, parent_topic_id, sort_order, updated_at',
+      exam_topics: 'id, exam_id, topic_id, [exam_id+topic_id], updated_at',
+      study_sessions: 'id, exam_id, subject_id, study_type, started_at_utc, updated_at',
+      app_settings: 'id',
+      sync_meta: 'path',
+      pending_tombstones: '[id+month_key], id, month_key',
+      active_timer: 'id',
+      study_cycles: 'id, exam_id, updated_at',
+      cycle_items: 'id, cycle_id, subject_id, sort_order, updated_at',
+      spaced_reviews: 'id, topic_id, status, scheduled_for_date, updated_at',
+      local_kv: 'key',
     });
   }
 }

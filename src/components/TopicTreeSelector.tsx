@@ -112,7 +112,9 @@ export function TopicTreeSelector({
         <div key={node.topic.id}>
           <div
             className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition ${
-              isSelected ? 'bg-emerald-500/12 text-emerald-200' : 'text-zinc-300 hover:bg-zinc-800/70'
+              isSelected
+                ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/12 dark:text-emerald-200'
+                : 'text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800/70'
             }`}
             style={{ paddingLeft: `${depth * 16 + 8}px` }}
           >
@@ -123,7 +125,7 @@ export function TopicTreeSelector({
                   setCollapsed((prev) => ({ ...prev, [node.topic.id]: !prev[node.topic.id] }))
                 }
                 aria-label={isCollapsed ? 'Expandir subassuntos' : 'Recolher subassuntos'}
-                className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
               >
                 {isCollapsed ? (
                   <ChevronRight className="h-3.5 w-3.5" />
@@ -143,15 +145,15 @@ export function TopicTreeSelector({
               <span
                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
                   isSelected
-                    ? 'border-emerald-500 bg-emerald-500 text-zinc-950'
-                    : 'border-zinc-700 bg-zinc-950'
+                    ? 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500 dark:text-zinc-950'
+                    : 'border-slate-300 bg-white dark:border-zinc-700 dark:bg-zinc-950'
                 }`}
               >
                 {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
               </span>
 
               {node.syllabusCode && (
-                <span className="font-mono-tabular shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
+                <span className="font-mono-tabular shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
                   {node.syllabusCode}
                 </span>
               )}
@@ -165,28 +167,28 @@ export function TopicTreeSelector({
 
   if (topics.filter((t) => t.deleted_at === null).length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/60 px-3 py-4 text-center text-xs text-zinc-500">
+      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-500">
         Nenhum assunto cadastrado nesta disciplina ainda. Você pode registrar a sessão no nível da disciplina ou cadastrar assuntos em Editais & Matérias.
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-950/70">
-      <div className="flex items-center gap-2 border-b border-zinc-800/80 px-2.5 py-2">
-        <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+    <div className="rounded-xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-950/70">
+      <div className="flex items-center gap-2 border-b border-slate-200 px-2.5 py-2 dark:border-zinc-800/80">
+        <Search className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-zinc-500" />
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Filtrar assuntos..."
-          className="w-full bg-transparent text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none"
+          className="w-full bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none dark:text-zinc-200 dark:placeholder:text-zinc-500"
         />
         {selectedTopicIds.length > 0 && (
           <button
             type="button"
             onClick={() => onChange([])}
-            className="shrink-0 text-[11px] font-medium text-zinc-400 hover:text-zinc-200"
+            className="shrink-0 text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200"
           >
             Limpar ({selectedTopicIds.length})
           </button>
@@ -194,7 +196,9 @@ export function TopicTreeSelector({
       </div>
       <div className={`${maxHeightClass} overflow-y-auto p-1.5`}>
         {filteredTree.length === 0 ? (
-          <p className="py-4 text-center text-xs text-zinc-500">Nenhum assunto encontrado.</p>
+          <p className="py-4 text-center text-xs text-slate-500 dark:text-zinc-500">
+            Nenhum assunto encontrado.
+          </p>
         ) : (
           renderNodes(filteredTree, 0)
         )}

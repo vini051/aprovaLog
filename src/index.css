@@ -1,18 +1,105 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 @source "../index.html";
 @source ".";
 
 @layer base {
   :root {
+    color-scheme: light;
+    --surface-bg: #f8fafc;
+    --surface-text: #0f172a;
+    --scrollbar-track: #f1f5f9;
+    --scrollbar-thumb: #cbd5e1;
+    --scrollbar-thumb-hover: #94a3b8;
+
+    /* Recharts theme tokens (Light Mode — high contrast) */
+    --chart-grid: #e2e8f0;
+    --chart-axis: #475569;
+    --chart-axis-strong: #1e293b;
+    --chart-axis-muted: #64748b;
+    --chart-cursor: rgba(148, 163, 184, 0.18);
+    --chart-bar-empty: #e2e8f0;
+    --chart-bar-questions: #cbd5e1;
+    --chart-tooltip-bg: rgba(255, 255, 255, 0.96);
+    --chart-tooltip-border: #cbd5e1;
+    --chart-tooltip-text: #0f172a;
+    --chart-tooltip-muted: #475569;
+    --chart-line-gross: #059669;
+    --chart-line-net: #0284c7;
+
+    /* Topic Heatmap cell tokens (Light Mode) */
+    --heat-empty-bg: #f1f5f9;
+    --heat-empty-border: #e2e8f0;
+    --heat-empty-text: #64748b;
+
+    --heat-low-bg: #ffe4e6;
+    --heat-low-border: #fda4af;
+    --heat-low-text: #be123c;
+
+    --heat-mid-bg: #fef3c7;
+    --heat-mid-border: #fcd34d;
+    --heat-mid-text: #b45309;
+
+    --heat-good-bg: #e0f2fe;
+    --heat-good-border: #7dd3fc;
+    --heat-good-text: #0369a1;
+
+    --heat-high-bg: #d1fae5;
+    --heat-high-border: #6ee7b7;
+    --heat-high-text: #047857;
+  }
+
+  .dark {
     color-scheme: dark;
+    --surface-bg: #09090b;
+    --surface-text: #f4f4f5;
+    --scrollbar-track: #09090b;
+    --scrollbar-thumb: #27272a;
+    --scrollbar-thumb-hover: #3f3f46;
+
+    /* Recharts theme tokens (Dark Mode — zinc/emerald high contrast) */
+    --chart-grid: #27272a;
+    --chart-axis: #71717a;
+    --chart-axis-strong: #d4d4d8;
+    --chart-axis-muted: #52525b;
+    --chart-cursor: rgba(39, 39, 42, 0.45);
+    --chart-bar-empty: #27272a;
+    --chart-bar-questions: #27272a;
+    --chart-tooltip-bg: rgba(9, 9, 11, 0.95);
+    --chart-tooltip-border: #3f3f46;
+    --chart-tooltip-text: #f4f4f5;
+    --chart-tooltip-muted: #a1a1aa;
+    --chart-line-gross: #10b981;
+    --chart-line-net: #38bdf8;
+
+    /* Topic Heatmap cell tokens (Dark Mode) */
+    --heat-empty-bg: rgba(24, 24, 27, 0.7);
+    --heat-empty-border: #27272a;
+    --heat-empty-text: #71717a;
+
+    --heat-low-bg: rgba(244, 63, 94, 0.15);
+    --heat-low-border: rgba(244, 63, 94, 0.35);
+    --heat-low-text: #fda4af;
+
+    --heat-mid-bg: rgba(245, 158, 11, 0.15);
+    --heat-mid-border: rgba(245, 158, 11, 0.35);
+    --heat-mid-text: #fcd34d;
+
+    --heat-good-bg: rgba(14, 165, 233, 0.15);
+    --heat-good-border: rgba(14, 165, 233, 0.35);
+    --heat-good-text: #7dd3fc;
+
+    --heat-high-bg: rgba(16, 185, 129, 0.15);
+    --heat-high-border: rgba(16, 185, 129, 0.35);
+    --heat-high-text: #6ee7b7;
   }
 
   html,
   body,
   #root {
     min-height: 100%;
-    background-color: #09090b;
-    color: #f4f4f5;
+    background-color: var(--surface-bg);
+    color: var(--surface-text);
     font-family:
       -apple-system,
       BlinkMacSystemFont,
@@ -26,8 +113,98 @@
   input,
   select,
   textarea {
+    color-scheme: light;
+  }
+
+  .dark input,
+  .dark select,
+  .dark textarea {
     color-scheme: dark;
   }
+}
+
+/* Smooth cross-fade via View Transitions API (Chrome Desktop / Android) */
+@keyframes theme-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes theme-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+::view-transition-old(root) {
+  animation: 240ms ease-in-out both theme-fade-out;
+}
+
+::view-transition-new(root) {
+  animation: 240ms ease-in-out both theme-fade-in;
+}
+
+/* Temporary fallback fade for browsers without View Transitions API */
+html.theme-transitioning,
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition:
+    background-color 240ms ease,
+    color 240ms ease,
+    border-color 240ms ease,
+    fill 240ms ease,
+    stroke 240ms ease !important;
+}
+
+/* Masked PAT text input (prevents browser password manager heuristic popups) */
+.pat-masked {
+  -webkit-text-security: disc;
+  text-security: disc;
+}
+
+/* Topic Heatmap theme-aware cell classes */
+.heat-cell-empty {
+  background-color: var(--heat-empty-bg);
+  border-color: var(--heat-empty-border);
+  color: var(--heat-empty-text);
+}
+
+.heat-cell-low {
+  background-color: var(--heat-low-bg);
+  border-color: var(--heat-low-border);
+  color: var(--heat-low-text);
+}
+
+.heat-cell-mid {
+  background-color: var(--heat-mid-bg);
+  border-color: var(--heat-mid-border);
+  color: var(--heat-mid-text);
+}
+
+.heat-cell-good {
+  background-color: var(--heat-good-bg);
+  border-color: var(--heat-good-border);
+  color: var(--heat-good-text);
+}
+
+.heat-cell-high {
+  background-color: var(--heat-high-bg);
+  border-color: var(--heat-high-border);
+  color: var(--heat-high-text);
+}
+
+/* Recharts tooltip theme surface */
+.chart-tooltip-box {
+  background-color: var(--chart-tooltip-bg);
+  border-color: var(--chart-tooltip-border);
+  color: var(--chart-tooltip-text);
 }
 
 .tabular-nums {
@@ -46,21 +223,21 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle dark scrollbar */
+/* Theme-aware subtle scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: var(--scrollbar-track);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: var(--scrollbar-thumb-hover);
 }

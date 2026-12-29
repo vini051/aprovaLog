@@ -337,7 +337,7 @@ export function TaxonomyPage() {
       return (
         <div key={node.topic.id}>
           <div
-            className="group flex items-center gap-2 rounded-xl px-2 py-2 text-xs transition hover:bg-zinc-900/90"
+            className="group flex items-center gap-2 rounded-xl px-2 py-2 text-xs transition hover:bg-slate-100 dark:hover:bg-zinc-900/90"
             style={{ paddingLeft: `${depth * 20 + 8}px` }}
           >
             {hasChildren ? (
@@ -349,7 +349,7 @@ export function TaxonomyPage() {
                     [node.topic.id]: !prev[node.topic.id],
                   }))
                 }
-                className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                className="rounded p-0.5 text-slate-500 dark:text-zinc-500 hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-200"
               >
                 {isCollapsed ? (
                   <ChevronRight className="h-3.5 w-3.5" />
@@ -358,7 +358,7 @@ export function TaxonomyPage() {
                 )}
               </button>
             ) : (
-              <span className="inline-block w-4 shrink-0 text-center text-zinc-700">•</span>
+              <span className="inline-block w-4 shrink-0 text-center text-slate-400 dark:text-zinc-700">•</span>
             )}
 
             {isEditing ? (
@@ -372,19 +372,19 @@ export function TaxonomyPage() {
                     if (e.key === 'Enter') void handleRenameTopicSubmit(node.topic.id);
                     if (e.key === 'Escape') setEditingTopicId(null);
                   }}
-                  className="flex-1 rounded-lg border border-emerald-500/60 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 focus:outline-none"
+                  className="flex-1 rounded-lg border border-emerald-500 dark:border-emerald-500/60 bg-white dark:bg-zinc-950 px-2 py-1 text-xs text-slate-900 dark:text-zinc-100 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => void handleRenameTopicSubmit(node.topic.id)}
-                  className="rounded-lg bg-emerald-500 px-2 py-1 text-[11px] font-semibold text-zinc-950"
+                  className="rounded-lg bg-emerald-600 dark:bg-emerald-500 px-2 py-1 text-[11px] font-semibold text-white dark:text-zinc-950"
                 >
                   Salvar
                 </button>
               </div>
             ) : (
               <>
-                <span className="min-w-0 flex-1 truncate font-medium text-zinc-200">
+                <span className="min-w-0 flex-1 truncate font-medium text-slate-800 dark:text-zinc-200">
                   {node.topic.name}
                 </span>
                 <div className="flex shrink-0 items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
@@ -395,7 +395,7 @@ export function TaxonomyPage() {
                       setAddingParentId(node.topic.id);
                       setNewTopicName('');
                     }}
-                    className="rounded-md p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-emerald-300"
+                    className="rounded-md p-1 text-slate-600 dark:text-zinc-400 transition hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-emerald-700 dark:hover:text-emerald-300"
                   >
                     <FolderPlus className="h-3.5 w-3.5" />
                   </button>
@@ -406,7 +406,7 @@ export function TaxonomyPage() {
                       setEditingTopicId(node.topic.id);
                       setEditingTopicName(node.topic.name);
                     }}
-                    className="rounded-md p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+                    className="rounded-md p-1 text-slate-600 dark:text-zinc-400 transition hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
@@ -414,7 +414,7 @@ export function TaxonomyPage() {
                     type="button"
                     title="Excluir assunto"
                     onClick={() => void handleDeleteTopic(node.topic)}
-                    className="rounded-md p-1 text-zinc-400 transition hover:bg-rose-500/10 hover:text-rose-300"
+                    className="rounded-md p-1 text-slate-600 dark:text-zinc-400 transition hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -435,18 +435,18 @@ export function TaxonomyPage() {
                 placeholder={`Subassunto de "${node.topic.name}"...`}
                 value={newTopicName}
                 onChange={(e) => setNewTopicName(e.target.value)}
-                className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                className="flex-1 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
               />
               <button
                 type="submit"
-                className="rounded-lg bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-zinc-950"
+                className="rounded-lg bg-emerald-600 dark:bg-emerald-500 px-2.5 py-1.5 text-xs font-semibold text-white dark:text-zinc-950"
               >
                 Adicionar
               </button>
               <button
                 type="button"
                 onClick={() => setAddingParentId(undefined)}
-                className="rounded-lg px-2 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
+                className="rounded-lg px-2 py-1.5 text-xs text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
               >
                 Cancelar
               </button>
@@ -467,15 +467,15 @@ export function TaxonomyPage() {
       return (
         <div key={node.topic.id}>
           <div
-            className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-zinc-900/70"
+            className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-slate-100 dark:hover:bg-zinc-900/70"
             style={{ paddingLeft: `${depth * 16 + 8}px` }}
           >
-            <span className="truncate text-zinc-300">{node.topic.name}</span>
+            <span className="truncate text-slate-700 dark:text-zinc-300">{node.topic.name}</span>
             {link ? (
               <button
                 type="button"
                 onClick={() => void unlinkExamTopic(link.id)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[11px] text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2 py-0.5 text-[11px] text-slate-600 dark:text-zinc-400 transition hover:border-rose-400 dark:hover:border-rose-500/40 hover:text-rose-700 dark:hover:text-rose-300"
               >
                 <Unlink className="h-3 w-3" />
                 Desvincular
@@ -487,7 +487,7 @@ export function TaxonomyPage() {
                   activeExam &&
                   void linkTopicToExam({ exam_id: activeExam.id, topic_id: node.topic.id })
                 }
-                className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/25"
+                className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 transition hover:bg-emerald-100 dark:hover:bg-emerald-500/25"
               >
                 <Link2 className="h-3 w-3" />
                 Vincular
@@ -503,10 +503,10 @@ export function TaxonomyPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">
             Editais & Matérias
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">
             Catálogo canônico global de disciplinas e assuntos multinível reutilizáveis entre editais.
           </p>
         </div>
@@ -515,7 +515,7 @@ export function TaxonomyPage() {
           id="btn-open-bulk-import"
           type="button"
           onClick={() => setBulkImportOpen(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-white dark:text-zinc-950 transition hover:bg-emerald-500 dark:hover:bg-emerald-400"
         >
           <Upload className="h-4 w-4" />
           Importar Edital em Massa
@@ -523,15 +523,15 @@ export function TaxonomyPage() {
       </div>
 
       {/* Sub-tab Switcher */}
-      <div className="inline-flex rounded-xl border border-zinc-800 bg-zinc-900 p-1 text-xs">
+      <div className="inline-flex rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-xs">
         <button
           id="subtab-subjects"
           type="button"
           onClick={() => setSubTab('subjects')}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
             subTab === 'subjects'
-              ? 'bg-zinc-800 text-zinc-50'
-              : 'text-zinc-400 hover:text-zinc-200'
+              ? 'bg-white shadow-xs dark:bg-zinc-800 text-slate-900 dark:text-zinc-50'
+              : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
           }`}
         >
           <BookOpen className="h-3.5 w-3.5" />
@@ -543,8 +543,8 @@ export function TaxonomyPage() {
           onClick={() => setSubTab('exams')}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
             subTab === 'exams'
-              ? 'bg-zinc-800 text-zinc-50'
-              : 'text-zinc-400 hover:text-zinc-200'
+              ? 'bg-white shadow-xs dark:bg-zinc-800 text-slate-900 dark:text-zinc-50'
+              : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
           }`}
         >
           <GraduationCap className="h-3.5 w-3.5" />
@@ -556,14 +556,14 @@ export function TaxonomyPage() {
       {subTab === 'subjects' && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Subjects List */}
-          <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4 lg:col-span-5">
+          <section className="rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4 lg:col-span-5">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-zinc-100">Disciplinas Canônicas</h2>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Disciplinas Canônicas</h2>
               <button
                 id="btn-new-subject"
                 type="button"
                 onClick={openCreateSubject}
-                className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-zinc-700"
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-200/85 dark:bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-zinc-100 transition hover:bg-slate-300/80 dark:hover:bg-zinc-700"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Nova
@@ -573,9 +573,9 @@ export function TaxonomyPage() {
             {showSubjectForm && (
               <form
                 onSubmit={handleSaveSubject}
-                className="mb-4 space-y-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3.5"
+                className="mb-4 space-y-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3.5"
               >
-                <div className="text-xs font-semibold text-zinc-200">
+                <div className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
                   {editingSubject ? 'Editar Disciplina' : 'Nova Disciplina'}
                 </div>
                 <input
@@ -585,7 +585,7 @@ export function TaxonomyPage() {
                   placeholder="Ex.: Direito Constitucional"
                   value={subjName}
                   onChange={(e) => setSubjName(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
                 />
                 <input
                   id="input-subject-short"
@@ -594,10 +594,10 @@ export function TaxonomyPage() {
                   placeholder="Sigla (ex.: DCON) — opcional"
                   value={subjShort}
                   onChange={(e) => setSubjShort(e.target.value.toUpperCase())}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
                 />
                 <div>
-                  <span className="mb-1.5 block text-[11px] text-zinc-500">Cor da Disciplina</span>
+                  <span className="mb-1.5 block text-[11px] text-slate-500 dark:text-zinc-500">Cor da Disciplina</span>
                   <div className="flex flex-wrap gap-1.5">
                     {SUBJECT_COLOR_PALETTE.map((hex) => (
                       <button
@@ -606,7 +606,7 @@ export function TaxonomyPage() {
                         onClick={() => setSubjColor(hex)}
                         aria-label={`Cor ${hex}`}
                         className={`flex h-6 w-6 items-center justify-center rounded-full transition ${
-                          subjColor === hex ? 'ring-2 ring-zinc-100 ring-offset-2 ring-offset-zinc-950' : ''
+                          subjColor === hex ? 'ring-2 ring-slate-900 dark:ring-zinc-100 ring-offset-2 ring-offset-white dark:ring-offset-zinc-950' : ''
                         }`}
                         style={{ backgroundColor: hex }}
                       >
@@ -619,14 +619,14 @@ export function TaxonomyPage() {
                   <button
                     type="button"
                     onClick={() => setShowSubjectForm(false)}
-                    className="rounded-lg px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
+                    className="rounded-lg px-3 py-1.5 text-xs text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                   >
                     Cancelar
                   </button>
                   <button
                     id="btn-save-subject"
                     type="submit"
-                    className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                    className="rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
                   >
                     Salvar
                   </button>
@@ -635,7 +635,7 @@ export function TaxonomyPage() {
             )}
 
             {sortedSubjects.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 p-6 text-center text-xs text-zinc-500">
+              <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/40 p-6 text-center text-xs text-slate-500 dark:text-zinc-500">
                 Nenhuma disciplina cadastrada ainda. Crie manualmente ou use o Importador em Massa.
               </div>
             ) : (
@@ -648,8 +648,8 @@ export function TaxonomyPage() {
                       key={subj.id}
                       className={`group flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
                         isSelected
-                          ? 'border-zinc-700 bg-zinc-900 text-zinc-50'
-                          : 'border-transparent bg-zinc-950/40 text-zinc-300 hover:bg-zinc-900/60'
+                          ? 'border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-zinc-50'
+                          : 'border-transparent bg-slate-50 dark:bg-zinc-950/40 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900/60'
                       }`}
                     >
                       <button
@@ -665,16 +665,16 @@ export function TaxonomyPage() {
                           <div className="flex items-center gap-1.5">
                             <span
                               className={`truncate text-xs font-semibold ${
-                                subj.is_archived ? 'line-through text-zinc-500' : ''
+                                subj.is_archived ? 'line-through text-slate-500 dark:text-zinc-500' : ''
                               }`}
                             >
                               {subj.name}
                             </span>
-                            <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
+                            <span className="rounded bg-slate-200/85 dark:bg-zinc-800 px-1.5 py-0.5 text-[10px] text-slate-600 dark:text-zinc-400">
                               {subj.short_name}
                             </span>
                           </div>
-                          <div className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
+                          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-zinc-500 tabular-nums">
                             {count} assunto{count === 1 ? '' : 's'}
                             {subj.is_archived ? ' • Arquivada' : ''}
                           </div>
@@ -688,7 +688,7 @@ export function TaxonomyPage() {
                           onClick={() =>
                             void updateSubject(subj.id, { is_archived: !subj.is_archived })
                           }
-                          className="rounded-md p-1.5 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200"
+                          className="rounded-md p-1.5 text-slate-500 dark:text-zinc-500 transition hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-200"
                         >
                           <Archive className="h-3.5 w-3.5" />
                         </button>
@@ -696,7 +696,7 @@ export function TaxonomyPage() {
                           type="button"
                           title="Editar disciplina"
                           onClick={() => openEditSubject(subj)}
-                          className="rounded-md p-1.5 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200"
+                          className="rounded-md p-1.5 text-slate-500 dark:text-zinc-500 transition hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-200"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -704,7 +704,7 @@ export function TaxonomyPage() {
                           type="button"
                           title="Excluir disciplina"
                           onClick={() => void handleDeleteSubject(subj)}
-                          className="rounded-md p-1.5 text-zinc-500 transition hover:bg-rose-500/10 hover:text-rose-300"
+                          className="rounded-md p-1.5 text-slate-500 dark:text-zinc-500 transition hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -717,20 +717,20 @@ export function TaxonomyPage() {
           </section>
 
           {/* N-Level Topic Tree */}
-          <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4 lg:col-span-7">
+          <section className="rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4 lg:col-span-7">
             {activeSubject ? (
               <>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-3">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-zinc-800/80 pb-3">
                   <div className="flex items-center gap-2.5">
                     <span
                       className="h-3 w-3 rounded-full"
                       style={{ backgroundColor: activeSubject.color_hex }}
                     />
                     <div>
-                      <h2 className="text-sm font-semibold text-zinc-100">
+                      <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                         Assuntos de {activeSubject.name}
                       </h2>
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-slate-500 dark:text-zinc-500">
                         Árvore multinível expansível — clique no ícone de pasta para adicionar subassuntos.
                       </p>
                     </div>
@@ -742,7 +742,7 @@ export function TaxonomyPage() {
                       setAddingParentId(null);
                       setNewTopicName('');
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-zinc-700"
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-200/85 dark:bg-zinc-800 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-zinc-100 transition hover:bg-slate-300/80 dark:hover:bg-zinc-700"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Novo Assunto Raiz
@@ -752,7 +752,7 @@ export function TaxonomyPage() {
                 {addingParentId === null && (
                   <form
                     onSubmit={handleAddTopicSubmit}
-                    className="mb-3 flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-2.5"
+                    className="mb-3 flex items-center gap-2 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5"
                   >
                     <input
                       id="input-root-topic-name"
@@ -761,18 +761,18 @@ export function TaxonomyPage() {
                       placeholder="Nome do assunto raiz (ex.: Controle de Constitucionalidade)"
                       value={newTopicName}
                       onChange={(e) => setNewTopicName(e.target.value)}
-                      className="flex-1 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
+                      className="flex-1 bg-transparent text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950"
+                      className="rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white dark:text-zinc-950"
                     >
                       Adicionar
                     </button>
                     <button
                       type="button"
                       onClick={() => setAddingParentId(undefined)}
-                      className="rounded-lg px-2 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
+                      className="rounded-lg px-2 py-1.5 text-xs text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                     >
                       Cancelar
                     </button>
@@ -780,7 +780,7 @@ export function TaxonomyPage() {
                 )}
 
                 {topicTree.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 p-8 text-center text-xs text-zinc-500">
+                  <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/40 p-8 text-center text-xs text-slate-500 dark:text-zinc-500">
                     Nenhum assunto cadastrado para {activeSubject.name}. Adicione manualmente ou use o Importador em Massa.
                   </div>
                 ) : (
@@ -788,7 +788,7 @@ export function TaxonomyPage() {
                 )}
               </>
             ) : (
-              <div className="flex h-48 items-center justify-center text-xs text-zinc-500">
+              <div className="flex h-48 items-center justify-center text-xs text-slate-500 dark:text-zinc-500">
                 Selecione ou crie uma disciplina para gerenciar seus assuntos.
               </div>
             )}
@@ -800,14 +800,14 @@ export function TaxonomyPage() {
       {subTab === 'exams' && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Exams List */}
-          <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4 lg:col-span-5">
+          <section className="rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4 lg:col-span-5">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-zinc-100">Editais / Concursos</h2>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Editais / Concursos</h2>
               <button
                 id="btn-new-exam"
                 type="button"
                 onClick={openCreateExam}
-                className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-zinc-700"
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-200/85 dark:bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-zinc-100 transition hover:bg-slate-300/80 dark:hover:bg-zinc-700"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Novo Edital
@@ -817,9 +817,9 @@ export function TaxonomyPage() {
             {showExamForm && (
               <form
                 onSubmit={handleSaveExam}
-                className="mb-4 space-y-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3.5"
+                className="mb-4 space-y-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3.5"
               >
-                <div className="text-xs font-semibold text-zinc-200">
+                <div className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
                   {editingExam ? 'Editar Edital' : 'Novo Edital'}
                 </div>
                 <input
@@ -829,7 +829,7 @@ export function TaxonomyPage() {
                   placeholder="Ex.: Auditor Fiscal RFB 2026"
                   value={examName}
                   onChange={(e) => setExamName(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <input
@@ -838,20 +838,20 @@ export function TaxonomyPage() {
                     placeholder="Banca (CEBRASPE, FGV...)"
                     value={examBoard}
                     onChange={(e) => setExamBoard(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
                   />
                   <input
                     id="input-exam-date"
                     type="date"
                     value={examDate}
                     onChange={(e) => setExamDate(e.target.value)}
-                    className="font-mono-tabular w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                    className="font-mono-tabular w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
                 <select
                   value={examScoring}
                   onChange={(e) => setExamScoring(e.target.value as ScoringMode)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
                 >
                   {(Object.keys(SCORING_MODE_LABELS) as ScoringMode[]).map((mode) => (
                     <option key={mode} value={mode}>
@@ -859,7 +859,7 @@ export function TaxonomyPage() {
                     </option>
                   ))}
                 </select>
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-zinc-300">
                   <input
                     type="checkbox"
                     checked={examActive}
@@ -872,14 +872,14 @@ export function TaxonomyPage() {
                   <button
                     type="button"
                     onClick={() => setShowExamForm(false)}
-                    className="rounded-lg px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
+                    className="rounded-lg px-3 py-1.5 text-xs text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                   >
                     Cancelar
                   </button>
                   <button
                     id="btn-save-exam"
                     type="submit"
-                    className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                    className="rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400"
                   >
                     Salvar
                   </button>
@@ -888,7 +888,7 @@ export function TaxonomyPage() {
             )}
 
             {exams.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 p-6 text-center text-xs text-zinc-500">
+              <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/40 p-6 text-center text-xs text-slate-500 dark:text-zinc-500">
                 Nenhum edital cadastrado. Crie um edital para acompanhar seu progresso de teoria e vincular assuntos.
               </div>
             ) : (
@@ -903,8 +903,8 @@ export function TaxonomyPage() {
                       key={exam.id}
                       className={`rounded-xl border p-3 transition ${
                         isSelected
-                          ? 'border-zinc-700 bg-zinc-900'
-                          : 'border-zinc-800/70 bg-zinc-950/50 hover:bg-zinc-900/60'
+                          ? 'border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900'
+                          : 'border-slate-200/80 dark:border-zinc-800/70 bg-slate-50 dark:bg-zinc-950/50 hover:bg-slate-100 dark:hover:bg-zinc-900/60'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -914,27 +914,27 @@ export function TaxonomyPage() {
                           className="min-w-0 flex-1 text-left"
                         >
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate text-xs font-semibold text-zinc-100">
+                            <span className="truncate text-xs font-semibold text-slate-900 dark:text-zinc-100">
                               {exam.name}
                             </span>
                             {exam.board && (
-                              <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
+                              <span className="rounded bg-slate-200/85 dark:bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:text-zinc-300">
                                 {exam.board}
                               </span>
                             )}
                             {exam.is_active && (
-                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                              <span className="rounded-full bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
                                 Ativo
                               </span>
                             )}
                           </div>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-500 tabular-nums">
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-zinc-500 tabular-nums">
                             <span>{linkedCount} tópico(s)</span>
                             <span>
                               {exam.scoring_mode === 'net_penalty' ? 'Líquido (-1)' : 'Padrão'}
                             </span>
                             {exam.exam_date && (
-                              <span className="inline-flex items-center gap-1 text-zinc-400">
+                              <span className="inline-flex items-center gap-1 text-slate-600 dark:text-zinc-400">
                                 <Calendar className="h-3 w-3" />
                                 {exam.exam_date.split('-').reverse().join('/')}
                                 {daysLeft !== null && daysLeft >= 0 && ` (${daysLeft}d)`}
@@ -947,14 +947,14 @@ export function TaxonomyPage() {
                           <button
                             type="button"
                             onClick={() => openEditExam(exam)}
-                            className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                            className="rounded-md p-1.5 text-slate-500 dark:text-zinc-500 hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-200"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleDeleteExam(exam)}
-                            className="rounded-md p-1.5 text-zinc-500 hover:bg-rose-500/10 hover:text-rose-300"
+                            className="rounded-md p-1.5 text-slate-500 dark:text-zinc-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -968,22 +968,22 @@ export function TaxonomyPage() {
           </section>
 
           {/* Exam Syllabus Topics & Linker */}
-          <section className="space-y-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4 lg:col-span-7">
+          <section className="space-y-4 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4 lg:col-span-7">
             {activeExam ? (
               <>
-                <div className="border-b border-zinc-800/80 pb-3.5">
+                <div className="border-b border-slate-200 dark:border-zinc-800/80 pb-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-sm font-semibold text-zinc-100">
+                      <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                         Edital Verticalizado — {activeExam.name}
                       </h2>
-                      <p className="mt-0.5 text-xs text-zinc-400 tabular-nums">
+                      <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400 tabular-nums">
                         Teoria concluída: {activeExamStats.completed} / {activeExamStats.total} tópicos (
                         {activeExamStats.percent.toFixed(1).replace('.', ',')}%)
                       </p>
                     </div>
                   </div>
-                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/85 dark:bg-zinc-800">
                     <div
                       className="h-full rounded-full bg-emerald-500 transition-all duration-300"
                       style={{ width: `${activeExamStats.percent}%` }}
@@ -993,14 +993,14 @@ export function TaxonomyPage() {
 
                 {/* Linked Topics Table */}
                 {activeExamLinks.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 p-6 text-center text-xs text-zinc-500">
+                  <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/40 p-6 text-center text-xs text-slate-500 dark:text-zinc-500">
                     Nenhum assunto vinculado a este edital. Vincule abaixo a partir do catálogo global ou use o Importador em Massa.
                   </div>
                 ) : (
-                  <div className="max-h-72 overflow-x-auto overflow-y-auto rounded-xl border border-zinc-800/80">
+                  <div className="max-h-72 overflow-x-auto overflow-y-auto rounded-xl border border-slate-200 dark:border-zinc-800/80">
                     <table className="w-full min-w-[480px] border-collapse text-left text-xs">
-                      <thead className="sticky top-0 bg-zinc-950 text-[10px] font-semibold tracking-wider text-zinc-400 uppercase">
-                        <tr className="border-b border-zinc-800">
+                      <thead className="sticky top-0 bg-white dark:bg-zinc-950 text-[10px] font-semibold tracking-wider text-slate-600 dark:text-zinc-400 uppercase">
+                        <tr className="border-b border-slate-200 dark:border-zinc-800">
                           <th className="px-3 py-2">Teoria</th>
                           <th className="px-3 py-2">Cód.</th>
                           <th className="px-3 py-2">Assunto</th>
@@ -1008,12 +1008,12 @@ export function TaxonomyPage() {
                           <th className="px-2 py-2" />
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-800/60 bg-zinc-950/40">
+                      <tbody className="divide-y divide-slate-200 dark:divide-zinc-800/60 bg-slate-50 dark:bg-zinc-950/40">
                         {activeExamLinks.map((link) => {
                           const topic = topicById.get(link.topic_id);
                           const subj = topic ? subjectById.get(topic.subject_id) : undefined;
                           return (
-                            <tr key={link.id} className="hover:bg-zinc-900/60">
+                            <tr key={link.id} className="hover:bg-slate-100 dark:hover:bg-zinc-900/60">
                               <td className="px-3 py-2">
                                 <input
                                   type="checkbox"
@@ -1038,7 +1038,7 @@ export function TaxonomyPage() {
                                       void updateExamTopic(link.id, { syllabus_code: next });
                                     }
                                   }}
-                                  className="font-mono-tabular w-14 rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[11px] text-zinc-200 focus:border-emerald-500 focus:outline-none"
+                                  className="font-mono-tabular w-14 rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-1.5 py-0.5 text-[11px] text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
                                 />
                               </td>
                               <td className="px-3 py-2">
@@ -1053,8 +1053,8 @@ export function TaxonomyPage() {
                                   <span
                                     className={`${
                                       link.theory_completed
-                                        ? 'text-zinc-500 line-through'
-                                        : 'text-zinc-200'
+                                        ? 'text-slate-500 dark:text-zinc-500 line-through'
+                                        : 'text-slate-800 dark:text-zinc-200'
                                     }`}
                                   >
                                     {topic?.name ?? 'Assunto removido'}
@@ -1075,7 +1075,7 @@ export function TaxonomyPage() {
                                       void updateExamTopic(link.id, { weight: val });
                                     }
                                   }}
-                                  className="font-mono-tabular w-14 rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-right text-[11px] text-zinc-200 focus:border-emerald-500 focus:outline-none"
+                                  className="font-mono-tabular w-14 rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-1.5 py-0.5 text-right text-[11px] text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
                                 />
                               </td>
                               <td className="px-2 py-2 text-right">
@@ -1083,7 +1083,7 @@ export function TaxonomyPage() {
                                   type="button"
                                   title="Desvincular do edital"
                                   onClick={() => void unlinkExamTopic(link.id)}
-                                  className="rounded p-1 text-zinc-500 hover:bg-rose-500/10 hover:text-rose-300"
+                                  className="rounded p-1 text-slate-500 dark:text-zinc-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
                                 >
                                   <Unlink className="h-3.5 w-3.5" />
                                 </button>
@@ -1098,16 +1098,16 @@ export function TaxonomyPage() {
 
                 {/* Link Topics from Global Catalog */}
                 {sortedSubjects.length > 0 && (
-                  <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+                  <div className="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-slate-50 dark:bg-zinc-950/60 p-3.5">
                     <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-zinc-200">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
                         Vincular Assuntos do Catálogo Global
                       </span>
                       <div className="flex items-center gap-2">
                         <select
                           value={linkSubjectFilter || sortedSubjects[0]?.id || ''}
                           onChange={(e) => setLinkSubjectFilter(e.target.value)}
-                          className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 focus:border-emerald-500 focus:outline-none"
+                          className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-2.5 py-1 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
                         >
                           {sortedSubjects.map((s) => (
                             <option key={s.id} value={s.id}>
@@ -1122,7 +1122,7 @@ export function TaxonomyPage() {
                               linkSubjectFilter || sortedSubjects[0]?.id || '',
                             )
                           }
-                          className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+                          className="rounded-lg border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-200/80 dark:hover:bg-zinc-800"
                         >
                           Vincular todos
                         </button>
@@ -1130,7 +1130,7 @@ export function TaxonomyPage() {
                     </div>
                     <div className="max-h-48 overflow-y-auto">
                       {linkableTopics.length === 0 ? (
-                        <p className="py-4 text-center text-xs text-zinc-500">
+                        <p className="py-4 text-center text-xs text-slate-500 dark:text-zinc-500">
                           Esta disciplina ainda não possui assuntos cadastrados.
                         </p>
                       ) : (
@@ -1141,7 +1141,7 @@ export function TaxonomyPage() {
                 )}
               </>
             ) : (
-              <div className="flex h-48 items-center justify-center text-xs text-zinc-500">
+              <div className="flex h-48 items-center justify-center text-xs text-slate-500 dark:text-zinc-500">
                 Selecione ou crie um edital para vincular assuntos do catálogo global.
               </div>
             )}

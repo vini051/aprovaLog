@@ -12,6 +12,7 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: null,
       includeAssets: [
+        'theme-init.js',
         'favicon.svg',
         'apple-touch-icon.png',
         'pwa-192x192.png',

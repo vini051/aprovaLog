@@ -167,6 +167,12 @@ export interface PendingTombstone {
   deleted_at: string;
 }
 
+export interface LocalKvEntry {
+  key: string;
+  value: string;
+  updated_at: string;
+}
+
 export type TimerStatus = 'idle' | 'running' | 'paused';
 export type TimerMode = 'free' | 'pomodoro';
 export type PomodoroPhase = 'work' | 'break';
