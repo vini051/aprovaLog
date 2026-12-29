@@ -64,11 +64,11 @@ export function SyncLogModal() {
     <ModalBackdrop
       onClose={() => setSyncLogModalOpen(false)}
       ariaLabelledBy="sync-log-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-4"
     >
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-zinc-800">
-          <div>
+      <div className="flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 sm:w-full">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-zinc-800 sm:px-5 sm:py-4">
+          <div className="min-w-0">
             <h2
               id="sync-log-modal-title"
               className="text-base font-semibold text-slate-900 dark:text-zinc-100"
@@ -87,13 +87,13 @@ export function SyncLogModal() {
             type="button"
             onClick={() => setSyncLogModalOpen(false)}
             aria-label="Fechar modal de logs"
-            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            className="shrink-0 rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-5">
           {syncLogs.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center dark:border-zinc-800 dark:bg-zinc-900/40">
               <p className="text-sm font-medium text-slate-700 dark:text-zinc-300">
@@ -126,10 +126,10 @@ export function SyncLogModal() {
                       {badge}
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-medium text-slate-900 dark:text-zinc-100">
+                          <span className="break-words text-sm font-medium text-slate-900 dark:text-zinc-100">
                             {log.message}
                           </span>
-                          <span className="font-mono-tabular text-xs text-slate-500 dark:text-zinc-500">
+                          <span className="font-mono-tabular shrink-0 text-xs text-slate-500 dark:text-zinc-500">
                             {formatLogTime(log.timestamp)}
                           </span>
                         </div>
@@ -147,14 +147,14 @@ export function SyncLogModal() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900/50">
-          <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-zinc-800 dark:bg-zinc-900/50 sm:px-5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleExportBackup}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5 shrink-0" />
               Exportar Backup JSON
             </button>
             {syncLogs.length > 0 && (
@@ -163,7 +163,7 @@ export function SyncLogModal() {
                 onClick={handleClear}
                 className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-200 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
                 Limpar log
               </button>
             )}
@@ -174,7 +174,7 @@ export function SyncLogModal() {
             onClick={() => void triggerSync()}
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
             {syncStatus === 'syncing' ? 'Sincronizando...' : 'Sincronizar Agora'}
           </button>
         </div>

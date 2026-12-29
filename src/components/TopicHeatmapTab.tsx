@@ -131,12 +131,12 @@ export function TopicHeatmapTab({
                 </span>
               )}
 
-              <span className="font-medium text-slate-800 dark:text-zinc-200">
+              <span className="break-words font-medium text-slate-800 dark:text-zinc-200">
                 {node.topic.name}
               </span>
 
               {selectedExamId !== 'all' && node.isLinkedToExam && (
-                <div className="flex items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1">
                   {node.weight !== null && node.weight !== 1 && (
                     <span className="font-mono-tabular rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-zinc-800/80 dark:text-zinc-400">
                       P{node.weight}
@@ -221,11 +221,11 @@ export function TopicHeatmapTab({
     });
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* Filter Controls & Color Legend */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+      <section className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="heatmap-subject"
               className="mb-1 block text-[11px] text-slate-500 dark:text-zinc-500"
@@ -236,7 +236,7 @@ export function TopicHeatmapTab({
               id="heatmap-subject"
               value={effectiveSubjectFilter}
               onChange={(e) => setSubjectFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+              className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
             >
               <option value="all">Todas as Disciplinas</option>
               {subjects.map((s) => (
@@ -247,7 +247,7 @@ export function TopicHeatmapTab({
             </select>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="heatmap-min-q"
               className="mb-1 block text-[11px] text-slate-500 dark:text-zinc-500"
@@ -258,7 +258,7 @@ export function TopicHeatmapTab({
               id="heatmap-min-q"
               value={minQuestions}
               onChange={(e) => setMinQuestions(Number(e.target.value))}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+              className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
             >
               <option value={0}>Todos os tópicos</option>
               <option value={5}>≥ 5 questões</option>
@@ -267,7 +267,7 @@ export function TopicHeatmapTab({
             </select>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="heatmap-sort"
               className="mb-1 block text-[11px] text-slate-500 dark:text-zinc-500"
@@ -278,7 +278,7 @@ export function TopicHeatmapTab({
               id="heatmap-sort"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as HeatmapSortBy)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+              className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
             >
               <option value="worst_accuracy">Pior rendimento primeiro</option>
               <option value="longest_unstudied">Mais tempo sem estudar</option>
@@ -316,7 +316,7 @@ export function TopicHeatmapTab({
           Nenhum assunto encontrado para os filtros selecionados.
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {groups.map((group) => {
             const isSubjCollapsed = Boolean(collapsedSubjects[group.subject.id]);
             const subjRate =
@@ -327,7 +327,7 @@ export function TopicHeatmapTab({
             return (
               <section
                 key={group.subject.id}
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none"
+                className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none"
               >
                 <button
                   type="button"
@@ -337,19 +337,19 @@ export function TopicHeatmapTab({
                       [group.subject.id]: !prev[group.subject.id],
                     }))
                   }
-                  className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50 dark:hover:bg-zinc-900"
+                  className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50 dark:hover:bg-zinc-900"
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                     {isSubjCollapsed ? (
-                      <ChevronRight className="h-4 w-4 text-slate-400 dark:text-zinc-500" />
+                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 dark:text-zinc-500" />
                     ) : (
-                      <ChevronDown className="h-4 w-4 text-slate-400 dark:text-zinc-500" />
+                      <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 dark:text-zinc-500" />
                     )}
                     <span
                       className="h-3 w-3 shrink-0 rounded-full"
                       style={{ backgroundColor: group.subject.color_hex }}
                     />
-                    <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                    <span className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-zinc-100">
                       {group.subject.name}
                     </span>
                     {selectedExamId !== 'all' && group.examCoverage.linkedCount > 0 && (
@@ -360,7 +360,7 @@ export function TopicHeatmapTab({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-3 text-xs tabular-nums">
+                  <div className="flex shrink-0 items-center gap-3 text-xs tabular-nums">
                     <span className="text-slate-600 dark:text-zinc-400">
                       {formatDurationCompact(group.totalSeconds)}
                     </span>
@@ -397,7 +397,7 @@ export function TopicHeatmapTab({
                         Nenhum tópico atende ao filtro mínimo de questões nesta disciplina.
                       </div>
                     ) : (
-                      <div className="overflow-x-auto border-t border-slate-200 dark:border-zinc-800/80">
+                      <div className="w-full max-w-full overflow-x-auto border-t border-slate-200 dark:border-zinc-800/80">
                         <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                           <thead>
                             <tr className="bg-slate-50 text-[10px] font-semibold tracking-wider text-slate-500 uppercase dark:bg-zinc-950/80 dark:text-zinc-500">

@@ -440,20 +440,26 @@ async function saveSyncMeta(path: string, sha: string | null): Promise<void> {
  * Applies synced/merged records into IndexedDB safely using LWW per entity.
  * Prevents a slow network sync from overwriting newer edits made locally while the request was in flight,
  * and clears `is_dirty` ONLY for versions that still match the synced snapshot.
+ * Returns the exact number of remote records newly inserted or updated locally.
  */
 async function applySyncedCollectionToDexie<T extends SyncableBase>(
   table: EntityTable<T, 'id'>,
   mergedItems: readonly CleanEntity<T>[],
-): Promise<void> {
+): Promise<number> {
+  let appliedRemoteCount = 0;
   for (const item of mergedItems) {
     const currentLocal = await table.where('id').equals(item.id).first();
     if (!currentLocal) {
       await table.put({ ...(item as unknown as T), is_dirty: false });
+      appliedRemoteCount += 1;
       continue;
     }
 
     const { winner, source } = resolveEntityLww<T>(currentLocal, item);
     if (source === 'remote') {
+      if (!deepEqual(stripLocalFields<T>(currentLocal), winner)) {
+        appliedRemoteCount += 1;
+      }
       await table.put({ ...(winner as unknown as T), is_dirty: false });
     } else if (
       currentLocal.updated_at === item.updated_at &&
@@ -463,11 +469,26 @@ async function applySyncedCollectionToDexie<T extends SyncableBase>(
     }
     // Otherwise currentLocal was modified locally while sync was in flight — preserve it with is_dirty intact
   }
+  return appliedRemoteCount;
 }
 
-async function syncTaxonomy(
-  config: GitHubSyncConfig,
-): Promise<{ pulled: boolean; pushed: boolean; mergedCount: number }> {
+interface FileSyncOutcome {
+  pulled: boolean;
+  pushed: boolean;
+  pulledCount: number;
+  pushedCount: number;
+}
+
+export function formatSyncResultMessage(
+  result: Pick<SyncResult, 'pulledCount' | 'pushedCount'>,
+): string {
+  if (result.pulledCount > 0 || result.pushedCount > 0) {
+    return `Sincronizado (↓ ${result.pulledCount} recebidos • ↑ ${result.pushedCount} enviados)`;
+  }
+  return 'Tudo atualizado (nenhuma alteração pendente)';
+}
+
+async function syncTaxonomy(config: GitHubSyncConfig): Promise<FileSyncOutcome> {
   for (let attempt = 1; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
     const remote = await fetchRemoteJsonFile<TaxonomyPayload>(config, TAXONOMY_PATH);
 
@@ -500,11 +521,11 @@ async function syncTaxonomy(
         topicsRes.needsPush ||
         examTopicsRes.needsPush);
 
-    const mergedCount =
-      examsRes.remoteChangedCount +
-      subjectsRes.remoteChangedCount +
-      topicsRes.remoteChangedCount +
-      examTopicsRes.remoteChangedCount;
+    const localPushedRecords =
+      examsRes.localChangedCount +
+      subjectsRes.localChangedCount +
+      topicsRes.localChangedCount +
+      examTopicsRes.localChangedCount;
 
     if (needsPush) {
       const payload: TaxonomyPayload = {
@@ -541,52 +562,62 @@ async function syncTaxonomy(
         throw new Error(put.error);
       }
 
+      let pulledCount = 0;
       await db.transaction(
         'rw',
         [db.exams, db.subjects, db.topics, db.exam_topics],
         async () => {
-          await applySyncedCollectionToDexie(db.exams, examsRes.merged);
-          await applySyncedCollectionToDexie(db.subjects, subjectsRes.merged);
-          await applySyncedCollectionToDexie(db.topics, topicsRes.merged);
-          await applySyncedCollectionToDexie(db.exam_topics, examTopicsRes.merged);
+          pulledCount += await applySyncedCollectionToDexie(db.exams, examsRes.merged);
+          pulledCount += await applySyncedCollectionToDexie(db.subjects, subjectsRes.merged);
+          pulledCount += await applySyncedCollectionToDexie(db.topics, topicsRes.merged);
+          pulledCount += await applySyncedCollectionToDexie(db.exam_topics, examTopicsRes.merged);
         },
       );
       await saveSyncMeta(TAXONOMY_PATH, put.sha);
-      return { pulled: remote.exists, pushed: true, mergedCount };
+      return {
+        pulled: remote.exists,
+        pushed: true,
+        pulledCount,
+        pushedCount: localPushedRecords,
+      };
     }
 
+    let pulledCount = 0;
     if (remote.exists) {
       await db.transaction(
         'rw',
         [db.exams, db.subjects, db.topics, db.exam_topics],
         async () => {
-          await applySyncedCollectionToDexie(db.exams, examsRes.merged);
-          await applySyncedCollectionToDexie(db.subjects, subjectsRes.merged);
-          await applySyncedCollectionToDexie(db.topics, topicsRes.merged);
-          await applySyncedCollectionToDexie(db.exam_topics, examTopicsRes.merged);
+          pulledCount += await applySyncedCollectionToDexie(db.exams, examsRes.merged);
+          pulledCount += await applySyncedCollectionToDexie(db.subjects, subjectsRes.merged);
+          pulledCount += await applySyncedCollectionToDexie(db.topics, topicsRes.merged);
+          pulledCount += await applySyncedCollectionToDexie(db.exam_topics, examTopicsRes.merged);
         },
       );
       await saveSyncMeta(TAXONOMY_PATH, remote.sha);
     }
 
-    return { pulled: remote.exists, pushed: false, mergedCount };
+    return { pulled: remote.exists, pushed: false, pulledCount, pushedCount: 0 };
   }
 
-  return { pulled: false, pushed: false, mergedCount: 0 };
+  return { pulled: false, pushed: false, pulledCount: 0, pushedCount: 0 };
 }
 
 async function applySyncedSettingsToDexie(
   syncedWinner: CleanEntity<ResolvedAppSettings>,
-): Promise<void> {
+): Promise<number> {
+  let appliedRemote = 0;
   await db.transaction('rw', [db.app_settings], async () => {
     const currentLocal = await db.app_settings.get('global');
     if (!currentLocal) {
       await db.app_settings.put({ ...syncedWinner, is_dirty: false });
+      appliedRemote = 1;
       return;
     }
     const check = mergeAppSettingsLww(currentLocal, syncedWinner);
     if (check.changedLocally) {
       await db.app_settings.put({ ...check.winner, is_dirty: false });
+      appliedRemote = 1;
     } else if (
       currentLocal.updated_at === syncedWinner.updated_at &&
       deepEqual(stripLocalFields(normalizeAppSettings(currentLocal)), syncedWinner)
@@ -595,11 +626,10 @@ async function applySyncedSettingsToDexie(
     }
     // If currentLocal is strictly newer (edited while sync was in flight), keep it dirty
   });
+  return appliedRemote;
 }
 
-async function syncSettings(
-  config: GitHubSyncConfig,
-): Promise<{ pulled: boolean; pushed: boolean; mergedCount: number }> {
+async function syncSettings(config: GitHubSyncConfig): Promise<FileSyncOutcome> {
   for (let attempt = 1; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
     const remote = await fetchRemoteJsonFile<SettingsPayload>(config, SETTINGS_PATH);
     const local = (await db.app_settings.get('global')) ?? {
@@ -609,7 +639,10 @@ async function syncSettings(
 
     const res = mergeAppSettingsLww(local, remote.content?.app_settings);
     const shouldPush =
-      res.needsPush && (remote.exists || local.is_dirty === true || local.updated_at !== DEFAULT_APP_SETTINGS.updated_at);
+      res.needsPush &&
+      (remote.exists ||
+        local.is_dirty === true ||
+        local.updated_at !== DEFAULT_APP_SETTINGS.updated_at);
 
     if (shouldPush) {
       const payload: SettingsPayload = {
@@ -641,28 +674,31 @@ async function syncSettings(
         throw new Error(put.error);
       }
 
-      await applySyncedSettingsToDexie(res.winner);
+      const pulledCount = await applySyncedSettingsToDexie(res.winner);
       await saveSyncMeta(SETTINGS_PATH, put.sha);
       return {
         pulled: remote.exists,
         pushed: true,
-        mergedCount: res.changedLocally ? 1 : 0,
+        pulledCount,
+        pushedCount: 1,
       };
     }
 
+    let pulledCount = 0;
     if (remote.exists) {
-      await applySyncedSettingsToDexie(res.winner);
+      pulledCount = await applySyncedSettingsToDexie(res.winner);
       await saveSyncMeta(SETTINGS_PATH, remote.sha);
     }
 
     return {
       pulled: remote.exists,
       pushed: false,
-      mergedCount: res.changedLocally ? 1 : 0,
+      pulledCount,
+      pushedCount: 0,
     };
   }
 
-  return { pulled: false, pushed: false, mergedCount: 0 };
+  return { pulled: false, pushed: false, pulledCount: 0, pushedCount: 0 };
 }
 
 function buildTombstoneSessionRecord(
@@ -707,7 +743,7 @@ function buildTombstoneSessionRecord(
 async function syncMonthSessions(
   config: GitHubSyncConfig,
   monthKey: string,
-): Promise<{ pulled: boolean; pushed: boolean; mergedCount: number }> {
+): Promise<FileSyncOutcome> {
   const path = `sessions/${monthKey}.json`;
 
   for (let attempt = 1; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
@@ -801,8 +837,10 @@ async function syncMonthSessions(
 
         const { winner, source } = resolveEntityLww(currentLocal, item);
         if (source === 'remote') {
+          if (!deepEqual(stripLocalFields(currentLocal), winner)) {
+            appliedRemoteChanges += 1;
+          }
           await db.study_sessions.put({ ...winner, is_dirty: false });
-          appliedRemoteChanges += 1;
         } else if (
           currentLocal.updated_at === item.updated_at &&
           monthKeyFromIso(currentLocal.started_at_utc) === monthKey &&
@@ -835,16 +873,15 @@ async function syncMonthSessions(
     return {
       pulled: remote.exists,
       pushed,
-      mergedCount: appliedRemoteChanges,
+      pulledCount: appliedRemoteChanges,
+      pushedCount: pushed ? mergeRes.localChangedCount : 0,
     };
   }
 
-  return { pulled: false, pushed: false, mergedCount: 0 };
+  return { pulled: false, pushed: false, pulledCount: 0, pushedCount: 0 };
 }
 
-async function syncCycles(
-  config: GitHubSyncConfig,
-): Promise<{ pulled: boolean; pushed: boolean; mergedCount: number }> {
+async function syncCycles(config: GitHubSyncConfig): Promise<FileSyncOutcome> {
   for (let attempt = 1; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
     const remote = await fetchRemoteJsonFile<CyclesPayload>(config, CYCLES_PATH);
 
@@ -859,7 +896,7 @@ async function syncCycles(
     const hasAnyData = cyclesRes.merged.length > 0 || itemsRes.merged.length > 0;
     const needsPush =
       hasAnyData && (!remote.exists || cyclesRes.needsPush || itemsRes.needsPush);
-    const mergedCount = cyclesRes.remoteChangedCount + itemsRes.remoteChangedCount;
+    const localPushedRecords = cyclesRes.localChangedCount + itemsRes.localChangedCount;
 
     if (needsPush) {
       const payload: CyclesPayload = {
@@ -894,31 +931,36 @@ async function syncCycles(
         throw new Error(put.error);
       }
 
+      let pulledCount = 0;
       await db.transaction('rw', [db.study_cycles, db.cycle_items], async () => {
-        await applySyncedCollectionToDexie(db.study_cycles, cyclesRes.merged);
-        await applySyncedCollectionToDexie(db.cycle_items, itemsRes.merged);
+        pulledCount += await applySyncedCollectionToDexie(db.study_cycles, cyclesRes.merged);
+        pulledCount += await applySyncedCollectionToDexie(db.cycle_items, itemsRes.merged);
       });
       await saveSyncMeta(CYCLES_PATH, put.sha);
-      return { pulled: remote.exists, pushed: true, mergedCount };
+      return {
+        pulled: remote.exists,
+        pushed: true,
+        pulledCount,
+        pushedCount: localPushedRecords,
+      };
     }
 
+    let pulledCount = 0;
     if (remote.exists) {
       await db.transaction('rw', [db.study_cycles, db.cycle_items], async () => {
-        await applySyncedCollectionToDexie(db.study_cycles, cyclesRes.merged);
-        await applySyncedCollectionToDexie(db.cycle_items, itemsRes.merged);
+        pulledCount += await applySyncedCollectionToDexie(db.study_cycles, cyclesRes.merged);
+        pulledCount += await applySyncedCollectionToDexie(db.cycle_items, itemsRes.merged);
       });
       await saveSyncMeta(CYCLES_PATH, remote.sha);
     }
 
-    return { pulled: remote.exists, pushed: false, mergedCount };
+    return { pulled: remote.exists, pushed: false, pulledCount, pushedCount: 0 };
   }
 
-  return { pulled: false, pushed: false, mergedCount: 0 };
+  return { pulled: false, pushed: false, pulledCount: 0, pushedCount: 0 };
 }
 
-async function syncReviews(
-  config: GitHubSyncConfig,
-): Promise<{ pulled: boolean; pushed: boolean; mergedCount: number }> {
+async function syncReviews(config: GitHubSyncConfig): Promise<FileSyncOutcome> {
   for (let attempt = 1; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
     const remote = await fetchRemoteJsonFile<ReviewsPayload>(config, REVIEWS_PATH);
     const localReviews = await db.spaced_reviews.toArray();
@@ -926,7 +968,7 @@ async function syncReviews(
 
     const hasAnyData = reviewsRes.merged.length > 0;
     const needsPush = hasAnyData && (!remote.exists || reviewsRes.needsPush);
-    const mergedCount = reviewsRes.remoteChangedCount;
+    const localPushedRecords = reviewsRes.localChangedCount;
 
     if (needsPush) {
       const payload: ReviewsPayload = {
@@ -960,24 +1002,31 @@ async function syncReviews(
         throw new Error(put.error);
       }
 
+      let pulledCount = 0;
       await db.transaction('rw', [db.spaced_reviews], async () => {
-        await applySyncedCollectionToDexie(db.spaced_reviews, reviewsRes.merged);
+        pulledCount += await applySyncedCollectionToDexie(db.spaced_reviews, reviewsRes.merged);
       });
       await saveSyncMeta(REVIEWS_PATH, put.sha);
-      return { pulled: remote.exists, pushed: true, mergedCount };
+      return {
+        pulled: remote.exists,
+        pushed: true,
+        pulledCount,
+        pushedCount: localPushedRecords,
+      };
     }
 
+    let pulledCount = 0;
     if (remote.exists) {
       await db.transaction('rw', [db.spaced_reviews], async () => {
-        await applySyncedCollectionToDexie(db.spaced_reviews, reviewsRes.merged);
+        pulledCount += await applySyncedCollectionToDexie(db.spaced_reviews, reviewsRes.merged);
       });
       await saveSyncMeta(REVIEWS_PATH, remote.sha);
     }
 
-    return { pulled: remote.exists, pushed: false, mergedCount };
+    return { pulled: remote.exists, pushed: false, pulledCount, pushedCount: 0 };
   }
 
-  return { pulled: false, pushed: false, mergedCount: 0 };
+  return { pulled: false, pushed: false, pulledCount: 0, pushedCount: 0 };
 }
 
 let inFlightSyncPromise: Promise<SyncResult> | null = null;
@@ -997,6 +1046,8 @@ async function runSyncWithGitHub(configOverride?: GitHubSyncConfig): Promise<Syn
       filesPulled: 0,
       filesPushed: 0,
       mergedEntities: 0,
+      pulledCount: 0,
+      pushedCount: 0,
       error,
     };
   }
@@ -1009,13 +1060,16 @@ async function runSyncWithGitHub(configOverride?: GitHubSyncConfig): Promise<Syn
       filesPulled: 0,
       filesPushed: 0,
       mergedEntities: 0,
+      pulledCount: 0,
+      pushedCount: 0,
       error,
     };
   }
 
   let filesPulled = 0;
   let filesPushed = 0;
-  let mergedEntities = 0;
+  let pulledCount = 0;
+  let pushedCount = 0;
 
   try {
     appendSyncLog(
@@ -1026,22 +1080,26 @@ async function runSyncWithGitHub(configOverride?: GitHubSyncConfig): Promise<Syn
     const tax = await syncTaxonomy(config);
     if (tax.pulled) filesPulled += 1;
     if (tax.pushed) filesPushed += 1;
-    mergedEntities += tax.mergedCount;
+    pulledCount += tax.pulledCount;
+    pushedCount += tax.pushedCount;
 
     const set = await syncSettings(config);
     if (set.pulled) filesPulled += 1;
     if (set.pushed) filesPushed += 1;
-    mergedEntities += set.mergedCount;
+    pulledCount += set.pulledCount;
+    pushedCount += set.pushedCount;
 
     const cyc = await syncCycles(config);
     if (cyc.pulled) filesPulled += 1;
     if (cyc.pushed) filesPushed += 1;
-    mergedEntities += cyc.mergedCount;
+    pulledCount += cyc.pulledCount;
+    pushedCount += cyc.pushedCount;
 
     const rev = await syncReviews(config);
     if (rev.pulled) filesPulled += 1;
     if (rev.pushed) filesPushed += 1;
-    mergedEntities += rev.mergedCount;
+    pulledCount += rev.pulledCount;
+    pushedCount += rev.pushedCount;
 
     const [remoteMonths, allLocalSessions, allPendingTombstones] = await Promise.all([
       listRemoteSessionMonths(config),
@@ -1064,22 +1122,26 @@ async function runSyncWithGitHub(configOverride?: GitHubSyncConfig): Promise<Syn
       const res = await syncMonthSessions(config, monthKey);
       if (res.pulled) filesPulled += 1;
       if (res.pushed) filesPushed += 1;
-      mergedEntities += res.mergedCount;
+      pulledCount += res.pulledCount;
+      pushedCount += res.pushedCount;
     }
 
     saveLastAutoSyncAt(new Date().toISOString());
 
+    const outcomeTitle = formatSyncResultMessage({ pulledCount, pushedCount });
     appendSyncLog(
       'success',
-      'Sincronização concluída com sucesso',
-      `Baixados: ${filesPulled} arquivo(s) • Enviados: ${filesPushed} arquivo(s) • Atualizados localmente: ${mergedEntities}`,
+      outcomeTitle,
+      `Arquivos lidos: ${filesPulled} • Arquivos enviados: ${filesPushed} • ↓ ${pulledCount} recebidos • ↑ ${pushedCount} enviados`,
     );
 
     return {
       ok: true,
       filesPulled,
       filesPushed,
-      mergedEntities,
+      mergedEntities: pulledCount,
+      pulledCount,
+      pushedCount,
     };
   } catch (error) {
     const rawMessage =
@@ -1090,7 +1152,9 @@ async function runSyncWithGitHub(configOverride?: GitHubSyncConfig): Promise<Syn
       ok: false,
       filesPulled,
       filesPushed,
-      mergedEntities,
+      mergedEntities: pulledCount,
+      pulledCount,
+      pushedCount,
       error: message,
     };
   }

@@ -20,6 +20,7 @@ import { requestPersistentStorage } from '../db/initStorage';
 import { filterReviewsWithActiveTopics } from '../domain/reviewEngine';
 import { toLocalDateKey } from '../domain/streak';
 import {
+  formatSyncResultMessage,
   getLastSyncedAt,
   getSyncLogs,
   hydrateGitHubConfigFromStorage,
@@ -838,7 +839,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (!silent) {
             pushToast({
               tone: 'success',
-              message: `Sync concluído (${result.filesPulled} baixado(s), ${result.filesPushed} enviado(s)).`,
+              message: formatSyncResultMessage(result),
             });
           }
           return true;

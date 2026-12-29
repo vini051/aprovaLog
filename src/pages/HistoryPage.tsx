@@ -148,9 +148,9 @@ export function HistoryPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">
             Histórico de Sessões
           </h1>
@@ -163,7 +163,7 @@ export function HistoryPage() {
           id="btn-history-manual-entry"
           type="button"
           onClick={() => openManualSessionModal()}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-white dark:text-zinc-950 transition hover:bg-emerald-500 dark:hover:bg-emerald-400"
+          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 dark:bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-white dark:text-zinc-950 transition hover:bg-emerald-500 dark:hover:bg-emerald-400 sm:w-auto"
         >
           <PlusCircle className="h-4 w-4" />
           Lançamento Manual
@@ -171,7 +171,7 @@ export function HistoryPage() {
       </div>
 
       {/* Filters */}
-      <section className="rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4">
+      <section className="min-w-0 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4">
         <div className="mb-3 flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-zinc-400">
           <Filter className="h-3.5 w-3.5" />
           Filtros
@@ -181,7 +181,7 @@ export function HistoryPage() {
             aria-label="Filtrar histórico por edital"
             value={effectiveExamFilter}
             onChange={(e) => setExamFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
           >
             <option value="all">Todos os Editais</option>
             {exams.map((ex) => (
@@ -195,7 +195,7 @@ export function HistoryPage() {
             aria-label="Filtrar histórico por disciplina"
             value={effectiveSubjectFilter}
             onChange={(e) => setSubjectFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
           >
             <option value="all">Todas as Disciplinas</option>
             {subjects.map((s) => (
@@ -209,7 +209,7 @@ export function HistoryPage() {
             aria-label="Filtrar histórico por tipo de estudo"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
           >
             <option value="all">Todos os Tipos</option>
             {STUDY_TYPES.map((st) => (
@@ -223,7 +223,7 @@ export function HistoryPage() {
             aria-label="Filtrar histórico por período"
             value={periodFilter}
             onChange={(e) => setPeriodFilter(e.target.value as PeriodFilter)}
-            className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
           >
             <option value="all">Todo o Período</option>
             <option value="today">Hoje</option>
@@ -236,7 +236,7 @@ export function HistoryPage() {
 
         {periodFilter === 'custom' && (
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-md">
-            <div>
+            <div className="min-w-0">
               <label className="mb-1 block text-[11px] text-slate-500 dark:text-zinc-500">De</label>
               <input
                 type="date"
@@ -245,7 +245,7 @@ export function HistoryPage() {
                 className="font-mono-tabular w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-1.5 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="mb-1 block text-[11px] text-slate-500 dark:text-zinc-500">Até</label>
               <input
                 type="date"
@@ -308,28 +308,30 @@ export function HistoryPage() {
             return (
               <li
                 key={session.id}
-                className="rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4 transition hover:border-slate-300 dark:hover:border-zinc-700/90"
+                className="min-w-0 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4 transition hover:border-slate-300 dark:hover:border-zinc-700/90"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1 space-y-2">
                     {/* Top row: Subject badge + Study Type + Exam + Date */}
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-zinc-100"
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-zinc-100"
                       >
                         <span
-                          className="h-2.5 w-2.5 rounded-full"
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: subject?.color_hex ?? '#64748b' }}
                         />
-                        {subject?.name ?? 'Disciplina removida'}
+                        <span className="min-w-0 truncate">
+                          {subject?.name ?? 'Disciplina removida'}
+                        </span>
                       </span>
 
-                      <span className="rounded-lg bg-slate-200/90 dark:bg-zinc-800/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-zinc-300">
+                      <span className="shrink-0 rounded-lg bg-slate-200/90 dark:bg-zinc-800/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-zinc-300">
                         {STUDY_TYPE_LABELS[session.study_type]}
                       </span>
 
                       {exam && (
-                        <span className="rounded-lg border border-slate-200 dark:border-zinc-800 px-2 py-0.5 text-[11px] text-slate-600 dark:text-zinc-400">
+                        <span className="max-w-full truncate rounded-lg border border-slate-200 dark:border-zinc-800 px-2 py-0.5 text-[11px] text-slate-600 dark:text-zinc-400">
                           {exam.name}
                         </span>
                       )}
@@ -341,14 +343,14 @@ export function HistoryPage() {
 
                     {/* Topics */}
                     {topicBadges.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                         {topicBadges.map((item) => (
                           <span
                             key={`${session.id}-topic-${item.id}`}
-                            className="inline-flex items-center gap-1 rounded-md bg-white/95 dark:bg-zinc-950/90 px-2 py-0.5 text-[11px] text-slate-700 dark:text-zinc-300 ring-1 ring-slate-200 dark:ring-zinc-800/80"
+                            className="inline-flex max-w-full items-center gap-1 rounded-md bg-white/95 dark:bg-zinc-950/90 px-2 py-0.5 text-[11px] text-slate-700 dark:text-zinc-300 ring-1 ring-slate-200 dark:ring-zinc-800/80"
                           >
-                            <BookOpen className="h-3 w-3 text-slate-500 dark:text-zinc-500" />
-                            {item.name}
+                            <BookOpen className="h-3 w-3 shrink-0 text-slate-500 dark:text-zinc-500" />
+                            <span className="min-w-0 break-words">{item.name}</span>
                           </span>
                         ))}
                       </div>
@@ -357,24 +359,28 @@ export function HistoryPage() {
                     {/* Duration + Pages + Question Performance */}
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
                       <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-zinc-100">
-                        <Clock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                         {formatDurationCompact(session.duration_seconds)}
                       </span>
 
                       {session.pages_read !== null && session.pages_read > 0 && (
                         <span className="inline-flex items-center gap-1 text-slate-600 dark:text-zinc-400">
-                          <FileText className="h-3.5 w-3.5 text-slate-500 dark:text-zinc-500" />
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-zinc-500" />
                           {session.pages_read} pág.
                         </span>
                       )}
 
                       {perfSummary && (
-                        <span className="font-mono-tabular text-slate-800 dark:text-zinc-200">{perfSummary}</span>
+                        <span className="font-mono-tabular break-words text-slate-800 dark:text-zinc-200">
+                          {perfSummary}
+                        </span>
                       )}
                     </div>
 
                     {session.notes && (
-                      <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-400">{session.notes}</p>
+                      <p className="break-words text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+                        {session.notes}
+                      </p>
                     )}
                   </div>
 

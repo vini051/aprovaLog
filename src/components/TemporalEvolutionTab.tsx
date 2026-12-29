@@ -74,14 +74,14 @@ export function TemporalEvolutionTab({
   const hasData = series.some((pt) => pt.total_questions > 0 || pt.seconds_studied > 0);
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* Controls & Summary */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <section className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
           <div
             role="group"
             aria-label="Granularidade temporal"
-            className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+            className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-950 sm:inline-flex sm:w-auto"
           >
             <button
               id="evolution-weekly"
@@ -114,7 +114,7 @@ export function TemporalEvolutionTab({
             aria-label="Filtrar evolução por disciplina"
             value={effectiveSubjectFilter}
             onChange={(e) => setSubjectFilter(e.target.value)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 sm:w-auto sm:max-w-[260px]"
           >
             <option value="all">Todas as Disciplinas</option>
             {subjects.map((s) => (
@@ -152,7 +152,7 @@ export function TemporalEvolutionTab({
       </section>
 
       {/* Recharts ComposedChart powered by CSS Custom Properties */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none sm:p-5">
         <div className="mb-4">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
             Evolução de Rendimento (% Bruto vs. % Líquido) e Volume de Questões
@@ -167,7 +167,7 @@ export function TemporalEvolutionTab({
             Nenhuma sessão ou questão registrada para o recorte selecionado.
           </div>
         ) : (
-          <div className="h-80 w-full">
+          <div className="h-80 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={series} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
                 <CartesianGrid

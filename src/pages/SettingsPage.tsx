@@ -464,7 +464,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
   } as const;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">
           Configurações
@@ -475,7 +475,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
       </div>
 
       {/* 0. Appearance / Theme (Local-only per device) */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
         <div className="flex items-center gap-2">
           <Palette className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
@@ -496,14 +496,14 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 id={`settings-theme-${opt.id}`}
                 type="button"
                 onClick={() => setThemePreference(opt.id)}
-                className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
+                className={`flex min-w-0 items-start gap-3 rounded-xl border p-3.5 text-left transition ${
                   active
                     ? 'border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500/30 dark:border-emerald-500/60 dark:bg-emerald-500/10'
                     : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-slate-100/70 dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:border-zinc-700'
                 }`}
               >
                 <div
-                  className={`mt-0.5 rounded-lg p-2 ${
+                  className={`mt-0.5 shrink-0 rounded-lg p-2 ${
                     active
                       ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                       : 'bg-slate-200/70 text-slate-600 dark:bg-zinc-900 dark:text-zinc-400'
@@ -526,7 +526,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
       </section>
 
       {/* 1. Study Preferences */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
           Metas e Cronômetro
         </h2>
@@ -536,7 +536,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
 
         <form onSubmit={handleSaveStudySettings} className="mt-4 space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="settings-weekly-goal"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -556,7 +556,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="settings-pomo-work"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -575,7 +575,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="settings-pomo-break"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -594,7 +594,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="settings-scoring-view"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -605,7 +605,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 id="settings-scoring-view"
                 value={defaultScoringView}
                 onChange={(e) => setDefaultScoringView(e.target.value as ScoringView)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
               >
                 <option value="gross">% Bruto (Acertos / Total)</option>
                 <option value="net">% Líquido ((C - E) / Total)</option>
@@ -627,7 +627,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
       </section>
 
       {/* 2. Phase 2 Spaced Reviews Configuration */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+      <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
         <div className="flex items-center gap-2">
           <CalendarClock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
@@ -640,7 +640,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
 
         <form onSubmit={handleSaveReviewSettings} className="mt-4 space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
+            <div className="min-w-0">
               <span className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400">
                 Estratégia
               </span>
@@ -672,7 +672,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
               </div>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="settings-fixed-intervals"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -692,7 +692,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="settings-review-basis"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -703,7 +703,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 id="settings-review-basis"
                 value={reviewScoringBasis}
                 onChange={(e) => setReviewScoringBasis(e.target.value as ScoringView)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
               >
                 <option value="gross">% Bruto</option>
                 <option value="net">% Líquido</option>
@@ -864,12 +864,12 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
       {/* 3. GitHub Sync Configuration (NO <form>, NO type="password", protected PAT + 1-tap onboarding) */}
       <section
         id="settings-github-sync-section"
-        className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none"
+        className="min-w-0 scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
+          <div className="flex min-w-0 items-start gap-2.5">
             <GitBranch className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                   Sincronização via GitHub REST API (Zero Backend)
@@ -884,7 +884,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 >
                   {savedConfigured ? (
                     <>
-                      <ShieldCheck className="h-3.5 w-3.5" />
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                       Credenciais salvas neste dispositivo
                     </>
                   ) : (
@@ -892,7 +892,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                   )}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
+              <p className="mt-1 break-words text-xs text-slate-600 dark:text-zinc-400">
                 {savedConfigured
                   ? 'Suas credenciais permanecem salvas localmente neste navegador/app instalado (com redundância em IndexedDB) e nunca entram nos JSONs sincronizados.'
                   : 'Particionamento automático em data/taxonomy.json, data/settings.json, data/cycles.json, data/reviews.json e sessions/YYYY-MM.json com merge LWW e retry HTTP 409.'}
@@ -903,9 +903,9 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
           <button
             type="button"
             onClick={() => setSyncLogModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
-            <ListChecks className="h-3.5 w-3.5" />
+            <ListChecks className="h-3.5 w-3.5 shrink-0" />
             Ver Logs ({dirtyCount} pendente{dirtyCount === 1 ? '' : 's'})
           </button>
         </div>
@@ -913,11 +913,11 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
         {/* Security Notice for Fine-Grained PAT */}
         <div className="mt-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          <div className="space-y-1 leading-relaxed">
+          <div className="min-w-0 space-y-1 leading-relaxed">
             <p className="font-semibold text-amber-800 dark:text-amber-300">
               Recomendação de Segurança — Use um Fine-Grained PAT
             </p>
-            <p className="text-amber-800/90 dark:text-amber-200/85">
+            <p className="break-words text-amber-800/90 dark:text-amber-200/85">
               Crie um <strong>Fine-Grained Personal Access Token</strong> no GitHub restrito a{' '}
               <strong>um único repositório privado</strong> com permissão exclusivamente de{' '}
               <code className="rounded bg-amber-200/70 px-1 py-0.5 text-amber-950 dark:bg-amber-950/60 dark:text-amber-200">
@@ -931,7 +931,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
         {/* Credential fields container — intentionally NOT a <form> to avoid browser password manager heuristics */}
         <div className="mt-4 space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="gh-owner"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -949,7 +949,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="gh-repo"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -967,7 +967,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="gh-branch"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -987,7 +987,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
           </div>
 
           {/* Protected PAT field (read-only masked mode when saved, or CSS-masked text input when editing) */}
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="gh-pat"
               className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -1014,15 +1014,15 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                     setShowPat(false);
                     setIsEditingPat(true);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
                 >
-                  <KeyRound className="h-3.5 w-3.5" />
+                  <KeyRound className="h-3.5 w-3.5 shrink-0" />
                   Alterar Token
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
+              <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                <div className="relative min-w-0 flex-1">
                   <input
                     id="gh-pat"
                     type="text"
@@ -1052,7 +1052,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                       setShowPat(false);
                       setIsEditingPat(false);
                     }}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    className="shrink-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
                   >
                     Cancelar
                   </button>
@@ -1072,7 +1072,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 type="checkbox"
                 checked={autoSyncEnabled}
                 onChange={(e) => setAutoSyncEnabled(e.target.checked)}
-                className="h-4 w-4 accent-emerald-600 dark:accent-emerald-500"
+                className="h-4 w-4 shrink-0 accent-emerald-600 dark:accent-emerald-500"
               />
               <span>Sincronizar automaticamente ao abrir o app</span>
             </label>
@@ -1093,14 +1093,14 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
               {connResult.ok ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>
+                  <span className="break-words">
                     Conectado a <strong>{connResult.fullName}</strong> (
                     {connResult.isPrivate ? 'Privado' : 'PÚBLICO — recomenda-se tornar privado'} •
                     branch padrão: {connResult.defaultBranch}).
                   </span>
                 </div>
               ) : (
-                <span>{connResult.error}</span>
+                <span className="break-words">{connResult.error}</span>
               )}
             </div>
           )}
@@ -1108,9 +1108,9 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
           {/* Security warning shown right after copying connection bundle */}
           {copySecurityWarningVisible && (
             <div className="flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-              <div className="flex items-start gap-2">
+              <div className="flex min-w-0 items-start gap-2">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <span>
+                <span className="break-words">
                   <strong>Pacote de conexão copiado.</strong> Contém seu token — apague a mensagem
                   após colar no outro dispositivo.
                 </span>
@@ -1119,7 +1119,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 type="button"
                 onClick={() => setCopySecurityWarningVisible(false)}
                 aria-label="Fechar aviso"
-                className="rounded p-0.5 text-amber-700 hover:bg-amber-200/60 dark:text-amber-300 dark:hover:bg-amber-500/20"
+                className="shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-200/60 dark:text-amber-300 dark:hover:bg-amber-500/20"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -1127,16 +1127,16 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
           )}
 
           {/* Action rows: Primary Sync Actions + 1-Tap Device Onboarding */}
-          <div className="flex flex-col gap-3 border-t border-slate-200 pt-4 dark:border-zinc-800/80 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col gap-3 border-t border-slate-200 pt-4 dark:border-zinc-800/80 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <button
                 id="btn-copy-setup-bundle"
                 type="button"
                 onClick={() => void handleCopyConnectionBundle()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-center text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800 sm:w-auto"
               >
-                <ClipboardCopy className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                Copiar Configuração para Outro Dispositivo
+                <ClipboardCopy className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>Copiar Configuração para Outro Dispositivo</span>
               </button>
 
               <button
@@ -1146,10 +1146,10 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                   setImportBundleError(null);
                   setImportBundleModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-center text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800 sm:w-auto"
               >
-                <ClipboardPaste className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                Importar Configuração (Colar Código)
+                <ClipboardPaste className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                <span>Importar Configuração (Colar Código)</span>
               </button>
             </div>
 
@@ -1161,7 +1161,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 onClick={() => void handleTestConnection()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
-                <Wifi className="h-3.5 w-3.5" />
+                <Wifi className="h-3.5 w-3.5 shrink-0" />
                 {testingConn ? 'Testando...' : 'Testar Conexão'}
               </button>
 
@@ -1171,7 +1171,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 onClick={() => void handleSaveGitHubConfig()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-900 transition hover:bg-slate-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
               >
-                <Save className="h-3.5 w-3.5" />
+                <Save className="h-3.5 w-3.5 shrink-0" />
                 Salvar Credenciais
               </button>
 
@@ -1182,7 +1182,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 onClick={() => void handleSyncNowFromCard()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
                 Sincronizar Agora
               </button>
             </div>
@@ -1191,10 +1191,10 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
       </section>
 
       {/* 4. Local Backup & Storage Persistence */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+      <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
           <div className="flex items-center gap-2">
-            <Database className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <Database className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
               Backup e Restore JSON Local
             </h2>
@@ -1203,23 +1203,23 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
             Exporte editais, disciplinas, assuntos, sessões, ciclos, revisões e preferências (compatível com backups da Fase 1; sem tokens/PAT).
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3">
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <button
               id="btn-export-backup"
               type="button"
               onClick={() => void handleExportBackup()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white sm:w-auto"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5 shrink-0" />
               Exportar Backup JSON
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-col items-stretch gap-2 sm:flex-row sm:items-center">
               <select
                 aria-label="Modo de restauração do backup"
                 value={restoreMode}
                 onChange={(e) => setRestoreMode(e.target.value as 'merge' | 'replace')}
-                className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 sm:w-auto"
               >
                 <option value="merge">Mesclar (LWW)</option>
                 <option value="replace">Substituir tudo</option>
@@ -1236,18 +1236,18 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 id="btn-import-backup"
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800 sm:w-auto"
               >
-                <Upload className="h-3.5 w-3.5" />
+                <Upload className="h-3.5 w-3.5 shrink-0" />
                 Importar Backup
               </button>
             </div>
           </div>
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
           <div className="flex items-center gap-2">
-            <HardDrive className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+            <HardDrive className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
             <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
               Armazenamento Local (IndexedDB)
             </h2>
@@ -1257,7 +1257,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
           </p>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs tabular-nums dark:border-zinc-800 dark:bg-zinc-950/70">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <div className="text-slate-700 dark:text-zinc-300">
                 Persistência:{' '}
                 <strong
@@ -1279,7 +1279,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
               <button
                 type="button"
                 onClick={() => void handleRequestPersist()}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 Solicitar Persistência
               </button>
@@ -1293,18 +1293,18 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
         <ModalBackdrop
           onClose={() => setImportBundleModalOpen(false)}
           ariaLabelledBy="import-bundle-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-4"
         >
-          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-zinc-800">
-              <div>
+          <div className="flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 sm:w-full">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-zinc-800 sm:px-5 sm:py-4">
+              <div className="min-w-0">
                 <h2
                   id="import-bundle-modal-title"
                   className="text-base font-semibold text-slate-900 dark:text-zinc-100"
                 >
                   Importar Configuração (Pacote de Conexão)
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400">
+                <p className="mt-0.5 break-words text-xs text-slate-600 dark:text-zinc-400">
                   Cole o código <code className="font-mono-tabular">SYNCSETUP1:...</code> copiado do outro dispositivo.
                 </p>
               </div>
@@ -1312,13 +1312,13 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 type="button"
                 onClick={() => setImportBundleModalOpen(false)}
                 aria-label="Fechar modal"
-                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                className="shrink-0 rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="space-y-4 p-5">
+            <div className="flex-1 space-y-4 overflow-x-hidden overflow-y-auto p-4 sm:p-5">
               <div>
                 <label
                   htmlFor="import-setup-bundle-textarea"
@@ -1341,7 +1341,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
               </div>
 
               {importBundleError && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                <div className="break-words rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
                   {importBundleError}
                 </div>
               )}
@@ -1350,7 +1350,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                 Ao confirmar, o app salva usuário, repositório, branch e PAT localmente (com redundância em IndexedDB), testa a conexão e executa o primeiro Pull automaticamente.
               </p>
 
-              <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 pt-4 dark:border-zinc-800">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-4 dark:border-zinc-800">
                 <button
                   type="button"
                   onClick={() => setImportBundleModalOpen(false)}
@@ -1365,7 +1365,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
                   onClick={() => void handleImportConnectionBundle()}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
                 >
-                  <ClipboardPaste className="h-3.5 w-3.5" />
+                  <ClipboardPaste className="h-3.5 w-3.5 shrink-0" />
                   {importingBundle ? 'Importando e conectando...' : 'Importar, Testar e Sincronizar'}
                 </button>
               </div>

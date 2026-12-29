@@ -167,10 +167,10 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
   const weekGoalProgressClamped = Math.min(100, Math.max(0, kpis.weekGoalProgressPercent));
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Header + Global Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">
             Dashboard
           </h1>
@@ -179,14 +179,14 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
           {/* Global Exam Filter */}
           <select
             id="dashboard-exam-filter"
             aria-label="Filtrar por edital"
             value={effectiveExamId}
             onChange={(e) => setSelectedExamId(e.target.value)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+            className="w-full min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 sm:w-auto sm:max-w-[260px]"
           >
             <option value="all">Todos os Editais</option>
             {exams.map((exam) => (
@@ -201,7 +201,7 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
           <div
             role="group"
             aria-label="Métrica de questões"
-            className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-900"
+            className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-900 sm:inline-flex sm:w-auto"
           >
             <button
               id="metric-toggle-gross"
@@ -235,7 +235,7 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
       <div
         role="tablist"
         aria-label="Visualizações do Dashboard"
-        className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs dark:border-zinc-800 dark:bg-zinc-900"
+        className="grid w-full grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs dark:border-zinc-800 dark:bg-zinc-900 sm:inline-flex sm:w-auto sm:flex-wrap"
       >
         <button
           id="dashboard-tab-overview"
@@ -243,14 +243,14 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
           aria-selected={subTab === 'overview'}
           type="button"
           onClick={() => setSubTab('overview')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 font-medium transition sm:px-3.5 ${
             subTab === 'overview'
               ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
               : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
           }`}
         >
-          <BarChart3 className="h-3.5 w-3.5" />
-          Visão Geral
+          <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Visão Geral</span>
         </button>
         <button
           id="dashboard-tab-timeline"
@@ -258,14 +258,14 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
           aria-selected={subTab === 'timeline'}
           type="button"
           onClick={() => setSubTab('timeline')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 font-medium transition sm:px-3.5 ${
             subTab === 'timeline'
               ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
               : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
           }`}
         >
-          <CalendarRange className="h-3.5 w-3.5" />
-          Linha do Tempo
+          <CalendarRange className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Linha do Tempo</span>
         </button>
         <button
           id="dashboard-tab-heatmap"
@@ -273,14 +273,14 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
           aria-selected={subTab === 'heatmap'}
           type="button"
           onClick={() => setSubTab('heatmap')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 font-medium transition sm:px-3.5 ${
             subTab === 'heatmap'
               ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
               : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
           }`}
         >
-          <Grid2x2 className="h-3.5 w-3.5" />
-          Mapa de Calor
+          <Grid2x2 className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Mapa de Calor</span>
         </button>
         <button
           id="dashboard-tab-evolution"
@@ -288,14 +288,14 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
           aria-selected={subTab === 'evolution'}
           type="button"
           onClick={() => setSubTab('evolution')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 font-medium transition sm:px-3.5 ${
             subTab === 'evolution'
               ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
               : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
           }`}
         >
-          <TrendingUp className="h-3.5 w-3.5" />
-          Evolução
+          <TrendingUp className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Evolução</span>
         </button>
       </div>
 
@@ -513,9 +513,9 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
           </section>
 
           {/* Daily Net Hours Bar Chart */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+          <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none sm:p-5">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                   Horas Líquidas por Dia
                 </h2>
@@ -524,7 +524,7 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
                   {kpis.periodSessionsCount === 1 ? 'sessão' : 'sessões'})
                 </p>
               </div>
-              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-950">
+              <div className="inline-flex shrink-0 rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-950">
                 {([7, 14, 30] as const).map((days) => (
                   <button
                     key={days}
@@ -542,7 +542,7 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
               </div>
             </div>
 
-            <div className="h-64 w-full">
+            <div className="h-64 w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={dailySeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                   <CartesianGrid
@@ -604,9 +604,9 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
           </section>
 
           {/* Performance & Hours by Subject */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+          <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none sm:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                   Desempenho e Horas por Disciplina
                 </h2>
@@ -614,7 +614,7 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
                   Tempo acumulado, volume de questões e taxas comparativas (% Bruto vs. % Líquido).
                 </p>
               </div>
-              <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+              <span className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
                 Destaque: {scoringView === 'gross' ? '% Bruto' : '% Líquido'}
               </span>
             </div>
@@ -624,16 +624,16 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
                 Nenhuma sessão registrada para este filtro ainda.
               </div>
             ) : (
-              <div className="space-y-6">
+              <div className="min-w-0 space-y-6">
                 <div
-                  className="w-full"
+                  className="w-full min-w-0"
                   style={{ height: `${Math.max(150, subjectBreakdown.length * 42 + 24)}px` }}
                 >
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
                       data={subjectBreakdown}
                       layout="vertical"
-                      margin={{ top: 4, right: 20, left: 10, bottom: 4 }}
+                      margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
                     >
                       <CartesianGrid
                         stroke="var(--chart-grid)"
@@ -652,10 +652,13 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
                         type="category"
                         dataKey="name"
                         stroke="var(--chart-axis-strong)"
-                        fontSize={12}
-                        width={135}
+                        fontSize={11}
+                        width={110}
                         tickLine={false}
                         axisLine={false}
+                        tickFormatter={(value: string) =>
+                          value.length > 15 ? `${value.slice(0, 14)}…` : value
+                        }
                       />
                       <Tooltip
                         cursor={{ fill: 'var(--chart-cursor)' }}
@@ -690,7 +693,7 @@ export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageP
                   </ResponsiveContainer>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-zinc-800/80">
+                <div className="w-full max-w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-zinc-800/80">
                   <table className="w-full min-w-[600px] border-collapse text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:border-zinc-800 dark:bg-zinc-950/80 dark:text-zinc-400">

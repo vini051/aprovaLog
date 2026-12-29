@@ -1,7 +1,13 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseSyllabusText } from '../domain/syllabusParser';
 import { db } from './db';
-import { createStudySession, updateStudySession } from './repositories';
+import {
+  applyBulkSyllabusImport,
+  createExam,
+  createStudySession,
+  updateStudySession,
+} from './repositories';
 
 describe('StudySession month change and pending_tombstones', () => {
   beforeEach(async () => {
@@ -47,5 +53,124 @@ describe('StudySession month change and pending_tombstones', () => {
     const afterReturn = await db.pending_tombstones.toArray();
     expect(afterReturn).toHaveLength(1);
     expect(afterReturn[0].month_key).toBe('2026-02');
+  });
+});
+
+describe('applyBulkSyllabusImport (atomic batch)', () => {
+  beforeEach(async () => {
+    await Promise.all([
+      db.exams.clear(),
+      db.subjects.clear(),
+      db.topics.clear(),
+      db.exam_topics.clear(),
+    ]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('persists hundreds of topics atomically in batch and deduplicates case/accent-insensitively on re-import', async () => {
+    const exam = await createExam({
+      name: 'Auditor Fiscal 2026',
+      board: 'FGV',
+      scoring_mode: 'standard',
+      exam_date: '2026-11-15',
+      is_active: true,
+    });
+
+    // Build 500 topics across 5 subjects (10 units × 10 items each = 100 topics per subject)
+    const lines: string[] = [];
+    for (let s = 1; s <= 5; s++) {
+      lines.push(`Disciplina Estratégica ${s}:`);
+      for (let u = 1; u <= 10; u++) {
+        lines.push(`  ${u} Unidade Principal ${u} (Acentuação)`);
+        for (let c = 1; c <= 9; c++) {
+          lines.push(`    ${u}.${c} Subassunto Técnico ${c}`);
+        }
+      }
+    }
+
+    const parsed = parseSyllabusText(lines.join('\r\n'), {
+      mode: 'indented',
+      existingSubjects: [],
+      existingTopics: [],
+    });
+    expect(parsed.stats.totalTopics).toBe(500);
+
+    const firstSummary = await applyBulkSyllabusImport(parsed, exam.id);
+    expect(firstSummary.createdSubjects).toBe(5);
+    expect(firstSummary.createdTopics).toBe(500);
+    expect(firstSummary.linkedExamTopics).toBe(500);
+
+    const savedSubjects = await db.subjects.toArray();
+    const savedTopics = await db.topics.toArray();
+    const savedLinks = await db.exam_topics.toArray();
+
+    expect(savedSubjects).toHaveLength(5);
+    expect(savedTopics).toHaveLength(500);
+    expect(savedLinks).toHaveLength(500);
+    expect(savedSubjects.every((s) => s.is_dirty === true && s.deleted_at === null)).toBe(true);
+    expect(savedTopics.every((t) => t.is_dirty === true && t.deleted_at === null)).toBe(true);
+    expect(savedLinks.every((l) => l.is_dirty === true && l.deleted_at === null)).toBe(true);
+
+    // Re-import with accent/case differences + 1 genuinely new child topic
+    const reimportText = [
+      'disciplina estrategica 1:',
+      '  1 unidade principal 1 (acentuacao)',
+      '    1.1 subassunto tecnico 1',
+      '    1.10 Novo Tópico Inédito',
+    ].join('\n');
+
+    const reparsed = parseSyllabusText(reimportText, {
+      mode: 'indented',
+      existingSubjects: savedSubjects,
+      existingTopics: savedTopics,
+    });
+
+    const secondSummary = await applyBulkSyllabusImport(reparsed, exam.id);
+    expect(secondSummary.createdSubjects).toBe(0);
+    expect(secondSummary.createdTopics).toBe(1);
+    expect(secondSummary.linkedExamTopics).toBe(1);
+    expect(await db.subjects.count()).toBe(5);
+    expect(await db.topics.count()).toBe(501);
+    expect(await db.exam_topics.count()).toBe(501);
+  });
+
+  it('rolls back entire transaction cleanly when bulkPut fails, allowing subsequent retries', async () => {
+    const parsed = parseSyllabusText(
+      [
+        'Direito Penal:',
+        '  1 Aplicação da Lei Penal',
+        '    1.1 Anterioridade e Irretroatividade',
+        '  2 Teoria do Crime',
+      ].join('\n'),
+      {
+        mode: 'indented',
+        existingSubjects: [],
+        existingTopics: [],
+      },
+    );
+
+    const bulkPutSpy = vi
+      .spyOn(db.topics, 'bulkPut')
+      .mockRejectedValueOnce(new Error('Simulated QuotaExceededError'));
+
+    await expect(applyBulkSyllabusImport(parsed, null)).rejects.toThrow(
+      'Simulated QuotaExceededError',
+    );
+    expect(bulkPutSpy).toHaveBeenCalledTimes(1);
+
+    // Atomic rollback: neither subjects nor topics should be partially persisted
+    expect(await db.subjects.count()).toBe(0);
+    expect(await db.topics.count()).toBe(0);
+    expect(await db.exam_topics.count()).toBe(0);
+
+    // Subsequent retry succeeds cleanly without stuck state
+    const retrySummary = await applyBulkSyllabusImport(parsed, null);
+    expect(retrySummary.createdSubjects).toBe(1);
+    expect(retrySummary.createdTopics).toBe(3);
+    expect(await db.subjects.count()).toBe(1);
+    expect(await db.topics.count()).toBe(3);
   });
 });

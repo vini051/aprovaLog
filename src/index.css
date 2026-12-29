@@ -100,6 +100,8 @@
   body,
   #root {
     min-height: 100%;
+    max-width: 100%;
+    overflow-x: clip;
     background-color: var(--surface-bg);
     color: var(--surface-text);
     font-family:
@@ -110,6 +112,17 @@
       "Helvetica Neue",
       Arial,
       sans-serif;
+  }
+
+  select,
+  input,
+  textarea {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  select {
+    text-overflow: ellipsis;
   }
 
   input,

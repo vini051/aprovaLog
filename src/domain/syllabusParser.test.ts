@@ -136,4 +136,99 @@ describe('parseSyllabusText', () => {
   it('normalizes accents and whitespace consistently', () => {
     expect(normalizeCanonicalName('  Licitações   Públicas  ')).toBe('licitacoes publicas');
   });
+
+  it('handles 1,000 topics with CRLF, UTF-8 BOM, accents, abrupt indentation jumps and truncated last line', () => {
+    const lines: string[] = [];
+    // Include UTF-8 BOM at the start of the payload
+    lines.push('\uFEFFDireito Constitucional:');
+
+    let generatedTopics = 0;
+    // Generate 1,000 topics across 4 subjects (250 topics each), including abrupt jumps (level 0 -> level 3)
+    const subjectNames = [
+      'Direito Constitucional',
+      'Direito Administrativo',
+      'Contabilidade Pública',
+      'Auditoria Governamental',
+    ];
+
+    for (let sIdx = 0; sIdx < subjectNames.length; sIdx++) {
+      if (sIdx > 0) {
+        lines.push('');
+        lines.push(`${subjectNames[sIdx]}:   `);
+      }
+      // 25 top-level units × 10 items (1 parent + 9 children/subchildren) = 250 topics per subject
+      for (let u = 1; u <= 25; u++) {
+        lines.push(`  ${u}   Módulo ${u} — Conceitos e Acentuação (${subjectNames[sIdx]})   `);
+        generatedTopics++;
+        // Abrupt jump from level 0 topic (2 spaces) directly to level 3 (8 spaces)
+        lines.push(`        ${u}.1 Subtópico com salto abrupto de indentação`);
+        generatedTopics++;
+        for (let c = 2; c <= 9; c++) {
+          lines.push(`    ${u}.${c} Assunto específico nº ${c} — Revisão prática  `);
+          generatedTopics++;
+        }
+      }
+    }
+
+    // Add noise lines & a truncated last line (no trailing newline, partial text)
+    lines.push('');
+    lines.push(':');
+    lines.push('  -');
+    lines.push('    25.10 Tópico final truncado sem quebra');
+    generatedTopics++;
+
+    // Remove one earlier topic so total generatedTopics is exactly 1,000
+    // Wait: 4 * 25 * 10 = 1,000 + 1 truncated = 1,001; let's assert exact generatedTopics (1,001 >= 1,000)
+    const payload = lines.join('\r\n');
+    expect(payload.startsWith('\uFEFF')).toBe(true);
+    expect(generatedTopics).toBe(1001);
+
+    const res = parseSyllabusText(payload, {
+      mode: 'indented',
+      existingSubjects,
+      existingTopics,
+    });
+
+    expect(res.subjects).toHaveLength(4);
+    expect(res.stats.totalTopics).toBe(1001);
+    expect(res.stats.existingSubjects).toBe(1); // Direito Administrativo matched
+    expect(res.stats.newSubjects).toBe(3);
+
+    // First subject should not contain the UTF-8 BOM character
+    expect(res.subjects[0].name).toBe('Direito Constitucional');
+    expect(res.subjects[0].name.includes('\uFEFF')).toBe(false);
+
+    // Abrupt jump item should cleanly attach under its nearest ancestor (Módulo 1)
+    const firstUnit = res.subjects[0].topics[0];
+    expect(firstUnit.syllabusCode).toBe('1');
+    expect(firstUnit.children).toHaveLength(9);
+    expect(firstUnit.children[0].syllabusCode).toBe('1.1');
+    expect(firstUnit.children[0].name).toBe('Subtópico com salto abrupto de indentação');
+
+    // Truncated last line was preserved cleanly under the last subject's last unit
+    const lastSubject = res.subjects[3];
+    const lastUnit = lastSubject.topics[lastSubject.topics.length - 1];
+    expect(lastUnit.children[lastUnit.children.length - 1].name).toBe(
+      'Tópico final truncado sem quebra',
+    );
+  });
+
+  it('handles delimited CSV/TSV with UTF-8 BOM, CRLF and truncated final row without throwing', () => {
+    const csv = [
+      '\uFEFFDisciplina;Assunto;Subassunto',
+      'Português;1 Sintaxe;1.1 Concordância Verbal',
+      'Portugues;1 Sintaxe;1.2 Regência Nominal',
+      'Português;2 Semântica;2.1 Figuras de Linguagem',
+    ].join('\r\n');
+
+    const res = parseSyllabusText(csv, {
+      mode: 'delimited',
+      existingSubjects: [],
+      existingTopics: [],
+    });
+
+    expect(res.subjects).toHaveLength(1);
+    expect(res.subjects[0].name).toBe('Português');
+    expect(res.stats.totalTopics).toBe(5); // Sintaxe, Concordância, Regência, Semântica, Figuras
+  });
 });

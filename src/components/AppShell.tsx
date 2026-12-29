@@ -91,7 +91,7 @@ export function AppShell({
   });
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="min-h-screen w-full max-w-full bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100">
       {/* Desktop Fixed Sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white dark:border-zinc-800/80 dark:bg-zinc-950 lg:flex">
         <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-5 dark:border-zinc-800/80">
@@ -192,14 +192,14 @@ export function AppShell({
       </aside>
 
       {/* Main Content Wrapper */}
-      <div className="flex min-h-screen flex-col lg:pl-64">
+      <div className="flex min-h-screen w-full max-w-full min-w-0 flex-1 flex-col lg:pl-64">
         {/* Sticky Top Sync & Status Bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/90 sm:px-6">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="sticky top-0 z-20 flex h-14 w-full max-w-full min-w-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/90 px-3 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/90 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <img
               src="./favicon.svg"
               alt="AprovaLog"
-              className="h-7 w-7 rounded-md lg:hidden"
+              className="h-7 w-7 shrink-0 rounded-md lg:hidden"
             />
             <span className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-100 lg:hidden">
               AprovaLog
@@ -208,13 +208,13 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => onNavigate('study')}
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
                   activeTimer.status === 'running'
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20'
                     : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20'
                 }`}
               >
-                <Clock className="h-3.5 w-3.5" />
+                <Clock className="h-3.5 w-3.5 shrink-0" />
                 <span className="font-mono-tabular font-semibold">{liveClockLabel}</span>
                 <span className="hidden sm:inline">
                   {activeTimer.status === 'running' ? 'Em estudo' : 'Pausado'}
@@ -223,7 +223,7 @@ export function AppShell({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* Compact Theme Cycle Button — Mobile/Tablet ONLY (Desktop uses Sidebar footer) */}
             <button
               id="btn-header-theme-toggle"
@@ -231,7 +231,7 @@ export function AppShell({
               onClick={cycleTheme}
               aria-label={`Tema atual: ${THEME_LABELS[themePreference]}. Clique para alternar`}
               title={`Tema: ${THEME_LABELS[themePreference]} (clique para alternar)`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100/80 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200/80 hover:text-slate-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-zinc-900 dark:hover:text-zinc-100 lg:hidden"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100/80 px-2 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200/80 hover:text-slate-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-zinc-900 dark:hover:text-zinc-100 sm:px-2.5 lg:hidden"
             >
               <ThemeIcon preference={themePreference} className="h-3.5 w-3.5" />
               <span className="hidden md:inline">{THEME_LABELS[themePreference]}</span>
@@ -241,7 +241,7 @@ export function AppShell({
               id="btn-sync-logs"
               type="button"
               onClick={() => setSyncLogModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100/80 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200/80 hover:text-slate-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100/80 px-2 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200/80 hover:text-slate-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-zinc-900 dark:hover:text-zinc-100 sm:px-2.5"
               title={syncIndicator.tooltip}
             >
               {!syncIndicator.isConfigured ? (
@@ -261,7 +261,7 @@ export function AppShell({
                 type="button"
                 disabled={syncStatus === 'syncing' || !isOnline}
                 onClick={() => void triggerSync()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white sm:px-3"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
@@ -274,7 +274,7 @@ export function AppShell({
                 id="btn-configure-sync"
                 type="button"
                 onClick={onOpenSyncSettings}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:px-3"
               >
                 <Settings className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">{syncIndicator.actionLabel}</span>
@@ -285,17 +285,17 @@ export function AppShell({
         </header>
 
         {/* Main Workspace */}
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:py-7 lg:pb-10">
+        <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 px-3.5 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:py-7 lg:pb-10">
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar (7 items cleanly fitted for 360px+) */}
       <nav
         aria-label="Navegação inferior"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-zinc-800/90 dark:bg-zinc-950/95 lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 w-full max-w-full overflow-hidden border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-zinc-800/90 dark:bg-zinc-950/95 lg:hidden"
       >
-        <div className="grid grid-cols-7">
+        <div className="grid w-full grid-cols-7">
           {NAV_ITEMS.map((item) => {
             const Icon = TAB_ICONS[item.id];
             const isActive = activeTab === item.id;
@@ -305,7 +305,7 @@ export function AppShell({
                 id={`nav-mobile-${item.id}`}
                 type="button"
                 onClick={() => onNavigate(item.id)}
-                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[10px] font-medium transition ${
+                className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 overflow-hidden px-0.5 py-2 text-[10px] leading-tight font-medium transition ${
                   isActive
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-slate-500 hover:text-slate-800 dark:text-zinc-500 dark:hover:text-zinc-300'
@@ -334,7 +334,7 @@ export function AppShell({
                     </span>
                   )}
                 </div>
-                <span className="max-w-full truncate">{item.shortLabel}</span>
+                <span className="w-full truncate text-center">{item.shortLabel}</span>
               </button>
             );
           })}

@@ -133,14 +133,14 @@ export function TopicTreeSelector({
       const isSelected = selectedSet.has(node.topic.id);
 
       return (
-        <div key={node.topic.id}>
+        <div key={node.topic.id} className="min-w-0">
           <div
-            className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition ${
+            className={`flex min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition ${
               isSelected
                 ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/12 dark:text-emerald-200'
                 : 'text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800/70'
             }`}
-            style={{ paddingLeft: `${depth * 16 + 8}px` }}
+            style={{ paddingLeft: `${Math.min(depth, 5) * 14 + 8}px` }}
           >
             {hasChildren ? (
               <button
@@ -149,7 +149,7 @@ export function TopicTreeSelector({
                   setCollapsed((prev) => ({ ...prev, [node.topic.id]: !prev[node.topic.id] }))
                 }
                 aria-label={isCollapsed ? 'Expandir subassuntos' : 'Recolher subassuntos'}
-                className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
               >
                 {isCollapsed ? (
                   <ChevronRight className="h-3.5 w-3.5" />
@@ -198,15 +198,15 @@ export function TopicTreeSelector({
   }
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-950/70">
-      <div className="flex items-center gap-2 border-b border-slate-200 px-2.5 py-2 dark:border-zinc-800/80">
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-950/70">
+      <div className="flex min-w-0 items-center gap-2 border-b border-slate-200 px-2.5 py-2 dark:border-zinc-800/80">
         <Search className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-zinc-500" />
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Filtrar assuntos..."
-          className="w-full bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none dark:text-zinc-200 dark:placeholder:text-zinc-500"
+          className="min-w-0 w-full bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none dark:text-zinc-200 dark:placeholder:text-zinc-500"
         />
         {selectedTopicIds.length > 0 && (
           <button
@@ -218,7 +218,7 @@ export function TopicTreeSelector({
           </button>
         )}
       </div>
-      <div className={`${maxHeightClass} overflow-y-auto p-1.5`}>
+      <div className={`${maxHeightClass} overflow-x-hidden overflow-y-auto p-1.5`}>
         {filteredTree.length === 0 ? (
           <p className="py-4 text-center text-xs text-slate-500 dark:text-zinc-500">
             Nenhum assunto encontrado.

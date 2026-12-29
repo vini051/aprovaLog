@@ -14,7 +14,7 @@ import {
 import { DEFAULT_APP_SETTINGS, normalizeAppSettings } from '../types/domain';
 import { importLocalBackupJson } from './backup';
 import { decodeBase64ToUtf8, encodeUtf8ToBase64 } from './base64';
-import { syncWithGitHub } from './githubSync';
+import { formatSyncResultMessage, syncWithGitHub } from './githubSync';
 import type {
   CyclesPayload,
   GitHubSyncConfig,
@@ -578,5 +578,217 @@ describe('GitHub REST API sync engine', () => {
     expect(localSessions).toHaveLength(3);
     expect(localSessions.map((s) => s.id).sort()).toEqual(['sess-dec', 'sess-jan', 'sess-nov']);
     expect(localSessions.every((s) => s.is_dirty === false)).toBe(true);
+  });
+
+  it('reports accurate pulledCount, pushedCount and formatted summary messages across push, no-op, pull and bidirectional syncs', async () => {
+    await ensureInitialRecords();
+
+    const remoteFiles = new Map<string, { sha: string; content: string }>();
+    let shaCounter = 0;
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (method === 'GET' && url.includes('/contents/sessions?')) {
+        const entries = Array.from(remoteFiles.keys())
+          .filter((k) => k.startsWith('sessions/'))
+          .map((k) => ({ name: k.replace('sessions/', ''), type: 'file' }));
+        if (entries.length === 0) {
+          return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+        }
+        return new Response(JSON.stringify(entries), { status: 200 });
+      }
+
+      const match = url.match(/\/contents\/([^?]+)/);
+      const path = match ? match[1] : '';
+
+      if (method === 'GET') {
+        const entry = remoteFiles.get(path);
+        if (!entry) return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+        return new Response(
+          JSON.stringify({ sha: entry.sha, content: encodeUtf8ToBase64(entry.content) }),
+          { status: 200 },
+        );
+      }
+
+      if (method === 'PUT') {
+        const body = JSON.parse(String(init?.body)) as { content: string };
+        const decoded = decodeBase64ToUtf8(body.content);
+        shaCounter += 1;
+        const sha = `sha-v${shaCounter}`;
+        remoteFiles.set(path, { sha, content: decoded });
+        return new Response(JSON.stringify({ content: { sha } }), { status: 200 });
+      }
+
+      return new Response(null, { status: 500 });
+    }) as typeof fetch;
+
+    // 1. Push-only: 2 new local subjects
+    const subjA = await createSubject({
+      name: 'Direito Civil',
+      short_name: 'DCIV',
+      color_hex: '#10b981',
+      is_archived: false,
+    });
+    await createSubject({
+      name: 'Direito Processual Civil',
+      short_name: 'DPC',
+      color_hex: '#0ea5e9',
+      is_archived: false,
+    });
+
+    const pushRes = await syncWithGitHub(TEST_CONFIG);
+    expect(pushRes.ok).toBe(true);
+    expect(pushRes.pulledCount).toBe(0);
+    expect(pushRes.pushedCount).toBe(2);
+    expect(formatSyncResultMessage(pushRes)).toBe('Sincronizado (↓ 0 recebidos • ↑ 2 enviados)');
+
+    // 2. Immediate re-sync with zero changes
+    const noopRes = await syncWithGitHub(TEST_CONFIG);
+    expect(noopRes.ok).toBe(true);
+    expect(noopRes.pulledCount).toBe(0);
+    expect(noopRes.pushedCount).toBe(0);
+    expect(formatSyncResultMessage(noopRes)).toBe('Tudo atualizado (nenhuma alteração pendente)');
+
+    // 3. Pull-only: remote adds 1 subject + 2 sessions in sessions/2026-03.json
+    const currentTax = JSON.parse(remoteFiles.get('data/taxonomy.json')!.content) as TaxonomyPayload;
+    currentTax.subjects.push({
+      id: 'remote-subj-econ',
+      name: 'Economia',
+      short_name: 'ECON',
+      color_hex: '#f59e0b',
+      is_archived: false,
+      updated_at: '2026-12-29T20:00:00.000Z',
+      deleted_at: null,
+    });
+    remoteFiles.set('data/taxonomy.json', {
+      sha: 'sha-remote-tax-update',
+      content: JSON.stringify(currentTax),
+    });
+
+    const remoteSessionsPayload: MonthlySessionsPayload = {
+      schema_version: 1,
+      month_key: '2026-03',
+      sessions: [
+        {
+          id: 'remote-sess-1',
+          exam_id: null,
+          subject_id: subjA.id,
+          study_type: 'theory_pdf',
+          started_at_utc: '2026-03-10T14:00:00.000Z',
+          duration_seconds: 3600,
+          pages_read: 15,
+          notes: 'Remota 1',
+          input_source: 'manual',
+          topic_entries: [],
+          questions_mode: 'aggregate',
+          aggregate_questions_correct: 0,
+          aggregate_questions_wrong: 0,
+          aggregate_questions_blank: 0,
+          updated_at: '2026-03-10T15:00:00.000Z',
+          deleted_at: null,
+        },
+        {
+          id: 'remote-sess-2',
+          exam_id: null,
+          subject_id: subjA.id,
+          study_type: 'questions',
+          started_at_utc: '2026-03-12T14:00:00.000Z',
+          duration_seconds: 1800,
+          pages_read: null,
+          notes: 'Remota 2',
+          input_source: 'manual',
+          topic_entries: [],
+          questions_mode: 'aggregate',
+          aggregate_questions_correct: 10,
+          aggregate_questions_wrong: 2,
+          aggregate_questions_blank: 0,
+          updated_at: '2026-03-12T15:00:00.000Z',
+          deleted_at: null,
+        },
+      ],
+    };
+    remoteFiles.set('sessions/2026-03.json', {
+      sha: 'sha-remote-2026-03',
+      content: JSON.stringify(remoteSessionsPayload),
+    });
+
+    const pullRes = await syncWithGitHub(TEST_CONFIG);
+    expect(pullRes.ok).toBe(true);
+    expect(pullRes.pulledCount).toBe(3);
+    expect(pullRes.pushedCount).toBe(0);
+    expect(formatSyncResultMessage(pullRes)).toBe('Sincronizado (↓ 3 recebidos • ↑ 0 enviados)');
+
+    // 4. Bidirectional: 2 local changes (1 session + 1 settings update) & 2 remote changes (1 cycle + 1 review)
+    await createStudySession({
+      exam_id: null,
+      subject_id: subjA.id,
+      study_type: 'review',
+      started_at_utc: '2026-04-02T14:00:00.000Z',
+      duration_seconds: 2400,
+      pages_read: null,
+      notes: 'Local bidirecional',
+      input_source: 'manual',
+      topic_entries: [],
+      questions_mode: 'aggregate',
+      aggregate_questions_correct: 5,
+      aggregate_questions_wrong: 0,
+      aggregate_questions_blank: 0,
+    });
+    await updateAppSettings({ weekly_hours_goal_minutes: 1200 });
+
+    const remoteCycles: CyclesPayload = {
+      schema_version: 1,
+      study_cycles: [
+        {
+          id: 'remote-cycle-1',
+          exam_id: null,
+          name: 'Ciclo Remoto',
+          mode: 'rounds',
+          deficit_window_days: 14,
+          current_round: 1,
+          round_started_at_utc: '2026-04-01T03:00:00.000Z',
+          is_active: true,
+          updated_at: '2026-04-01T12:00:00.000Z',
+          deleted_at: null,
+        },
+      ],
+      cycle_items: [],
+    };
+    remoteFiles.set('data/cycles.json', {
+      sha: 'sha-remote-cycles',
+      content: JSON.stringify(remoteCycles),
+    });
+
+    const remoteReviews: ReviewsPayload = {
+      schema_version: 1,
+      spaced_reviews: [
+        {
+          id: 'remote-rev-1',
+          topic_id: 'remote-topic-1',
+          origin_session_id: null,
+          scheduled_for_date: '2026-04-10',
+          interval_days: 7,
+          step_index: 1,
+          status: 'pending',
+          completed_session_id: null,
+          completed_at_utc: null,
+          last_accuracy_pct: 80,
+          updated_at: '2026-04-01T12:00:00.000Z',
+          deleted_at: null,
+        },
+      ],
+    };
+    remoteFiles.set('data/reviews.json', {
+      sha: 'sha-remote-reviews',
+      content: JSON.stringify(remoteReviews),
+    });
+
+    const biRes = await syncWithGitHub(TEST_CONFIG);
+    expect(biRes.ok).toBe(true);
+    expect(biRes.pulledCount).toBe(2);
+    expect(biRes.pushedCount).toBe(2);
+    expect(formatSyncResultMessage(biRes)).toBe('Sincronizado (↓ 2 recebidos • ↑ 2 enviados)');
   });
 });

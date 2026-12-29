@@ -46,6 +46,7 @@ export interface ParseSyllabusOptions {
  */
 export function normalizeCanonicalName(value: string): string {
   return value
+    .replace(/\uFEFF/g, '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
@@ -60,7 +61,14 @@ export function extractSyllabusCodeAndName(rawSegment: string): {
   syllabusCode: string | null;
   name: string;
 } {
-  const cleaned = rawSegment.trim().replace(/^[-*•]+\s+/, '').trim();
+  const cleaned = rawSegment
+    .replace(/\uFEFF/g, '')
+    .trim()
+    .replace(/^[-*•]+\s+/, '')
+    .trim();
+  if (!cleaned) {
+    return { syllabusCode: null, name: '' };
+  }
   const match = cleaned.match(/^(\d+(?:\.\d+)*)(?:\.?\s*[-–—:)]\s*|\.\s+|\s+)(.+)$/);
 
   if (match) {
@@ -293,8 +301,12 @@ export function parseSyllabusText(
     return node;
   };
 
-  const rawLines = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-  const nonEmptyLines = rawLines.filter((l) => l.trim().length > 0);
+  const safeRawText = typeof rawText === 'string' ? rawText : '';
+  const cleanedText = safeRawText.replace(/^\uFEFF/, '');
+  const rawLines = cleanedText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  const nonEmptyLines = rawLines
+    .map((l) => l.replace(/\uFEFF/g, ''))
+    .filter((l) => l.trim().length > 0);
 
   if (nonEmptyLines.length === 0) {
     return {
@@ -309,6 +321,16 @@ export function parseSyllabusText(
       warnings,
     };
   }
+
+  const MAX_WARNINGS = 25;
+  let suppressedWarnings = 0;
+  const pushWarning = (msg: string) => {
+    if (warnings.length < MAX_WARNINGS) {
+      warnings.push(msg);
+    } else {
+      suppressedWarnings += 1;
+    }
+  };
 
   const selectedSubject = options.targetSubjectId
     ? existingSubjectById.get(options.targetSubjectId) ?? null
@@ -328,10 +350,16 @@ export function parseSyllabusText(
     // Track seen nodes by syllabusCode within current subject to support flat dotted numbering (e.g. 1 / 1.1 / 1.1.1)
     let codeNodeMap = new Map<string, InternalTopicBuilder>();
 
-    for (const rawLine of rawLines) {
-      if (!rawLine.trim()) continue;
-      const indentLevel = measureLeadingIndentUnits(rawLine, spaceUnit);
+    for (const rawLineWithBom of rawLines) {
+      const rawLine = rawLineWithBom.replace(/\uFEFF/g, '');
       const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+      // Ignore standalone punctuation/markdown markers (e.g., truncated ":" or "###")
+      if (trimmed === ':' || /^#+$/.test(trimmed) || /^[-*•]+$/.test(trimmed)) {
+        continue;
+      }
+
+      const indentLevel = measureLeadingIndentUnits(rawLine, spaceUnit);
 
       // If no target subject selected, lines at indent 0 without numeric code (or ending with ':' or prefixed with '#')
       // act as subject headers if no subject is set yet or when explicitly marked with '#' / ':'
@@ -339,7 +367,7 @@ export function parseSyllabusText(
         const isExplicitHeader = trimmed.startsWith('#') || trimmed.endsWith(':');
         if (indentLevel === 0 && (isExplicitHeader || currentSubject === null)) {
           const subjectTitle = trimmed.replace(/^#+\s*/, '').replace(/:$/, '').trim();
-          if (subjectTitle.length > 0) {
+          if (subjectTitle.length > 0 && normalizeCanonicalName(subjectTitle).length > 0) {
             currentSubject = getOrCreateSubject(subjectTitle);
             subjectBaseIndent = null;
             stack.length = 0;
@@ -352,7 +380,7 @@ export function parseSyllabusText(
       if (!currentSubject) {
         currentSubject = getOrCreateSubject('Geral');
         subjectBaseIndent = 0;
-        warnings.push('Nenhuma disciplina detectada; itens agrupados em "Geral".');
+        pushWarning('Nenhuma disciplina detectada; itens agrupados em "Geral".');
       }
 
       if (subjectBaseIndent === null) {
@@ -361,7 +389,7 @@ export function parseSyllabusText(
 
       const effectiveIndent = Math.max(0, indentLevel - subjectBaseIndent);
       const { syllabusCode, name } = extractSyllabusCodeAndName(trimmed);
-      if (!name) continue;
+      if (!name || normalizeCanonicalName(name).length === 0) continue;
 
       let parent: InternalTopicBuilder | null = null;
       let resolvedDepth = 0;
@@ -409,7 +437,9 @@ export function parseSyllabusText(
     const startIdx = isHeaderRow(splitCsvRow(nonEmptyLines[0], delimiter)) ? 1 : 0;
 
     for (let i = startIdx; i < nonEmptyLines.length; i += 1) {
-      const segments = splitCsvRow(nonEmptyLines[i], delimiter).filter((s) => s.length > 0);
+      const segments = splitCsvRow(nonEmptyLines[i], delimiter).filter(
+        (s) => s.length > 0 && normalizeCanonicalName(s).length > 0,
+      );
       if (segments.length === 0) continue;
 
       let subjectBuilder: InternalSubjectBuilder;
@@ -428,8 +458,8 @@ export function parseSyllabusText(
         }
       } else {
         if (segments.length < 2) {
-          warnings.push(
-            `Linha ignorada (precisa de Disciplina e ao menos 1 Assunto): "${nonEmptyLines[i]}"`,
+          pushWarning(
+            `Linha ignorada (precisa de Disciplina e ao menos 1 Assunto): "${nonEmptyLines[i].slice(0, 80)}"`,
           );
           continue;
         }
@@ -440,10 +470,14 @@ export function parseSyllabusText(
       let parent: InternalTopicBuilder | null = null;
       for (let depth = 0; depth < topicSegments.length; depth += 1) {
         const { syllabusCode, name } = extractSyllabusCodeAndName(topicSegments[depth]);
-        if (!name) continue;
+        if (!name || normalizeCanonicalName(name).length === 0) continue;
         parent = getOrCreateTopic(subjectBuilder, parent, name, syllabusCode, depth);
       }
     }
+  }
+
+  if (suppressedWarnings > 0) {
+    warnings.push(`... e mais ${suppressedWarnings} aviso(s) omitidos.`);
   }
 
   let newSubjects = 0;
@@ -451,20 +485,38 @@ export function parseSyllabusText(
   let newTopics = 0;
   let existingTopics = 0;
 
-  const finalizeTopic = (node: InternalTopicBuilder): ParsedTopicNode => {
-    if (node.isNew) newTopics += 1;
-    else existingTopics += 1;
+  // Iterative tree conversion to avoid call-stack overflow on deeply indented inputs
+  const finalizeTopicList = (roots: readonly InternalTopicBuilder[]): ParsedTopicNode[] => {
+    const result: ParsedTopicNode[] = [];
+    const stack: Array<{ source: InternalTopicBuilder; targetList: ParsedTopicNode[] }> = [];
 
-    return {
-      tempId: node.tempId,
-      name: node.name,
-      normalizedName: node.normalizedName,
-      syllabusCode: node.syllabusCode,
-      existingTopicId: node.existingTopicId,
-      isNew: node.isNew,
-      depth: node.depth,
-      children: node.children.map(finalizeTopic),
-    };
+    for (let i = roots.length - 1; i >= 0; i -= 1) {
+      stack.push({ source: roots[i], targetList: result });
+    }
+
+    while (stack.length > 0) {
+      const { source, targetList } = stack.pop()!;
+      if (source.isNew) newTopics += 1;
+      else existingTopics += 1;
+
+      const finalized: ParsedTopicNode = {
+        tempId: source.tempId,
+        name: source.name,
+        normalizedName: source.normalizedName,
+        syllabusCode: source.syllabusCode,
+        existingTopicId: source.existingTopicId,
+        isNew: source.isNew,
+        depth: source.depth,
+        children: [],
+      };
+      targetList.push(finalized);
+
+      for (let i = source.children.length - 1; i >= 0; i -= 1) {
+        stack.push({ source: source.children[i], targetList: finalized.children });
+      }
+    }
+
+    return result;
   };
 
   const finalizedSubjects: ParsedSubjectNode[] = subjectBuilders.map((sb) => {
@@ -477,7 +529,7 @@ export function parseSyllabusText(
       normalizedName: sb.normalizedName,
       existingSubjectId: sb.existingSubjectId,
       isNew: sb.isNew,
-      topics: sb.topics.map(finalizeTopic),
+      topics: finalizeTopicList(sb.topics),
     };
   });
 

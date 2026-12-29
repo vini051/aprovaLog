@@ -279,10 +279,10 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">
             Revisões Espaçadas
           </h1>
@@ -296,9 +296,9 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
             id="btn-batch-reschedule"
             type="button"
             onClick={() => setBatchModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-900 dark:text-amber-200 transition hover:bg-amber-100 dark:hover:bg-amber-500/25"
+            className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-900 dark:text-amber-200 transition hover:bg-amber-100 dark:hover:bg-amber-500/25 sm:w-auto"
           >
-            <CalendarRange className="h-4 w-4" />
+            <CalendarRange className="h-4 w-4 shrink-0" />
             Reagendar Atrasadas em Lote ({overdueQueue.length})
           </button>
         )}
@@ -306,14 +306,14 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
 
       {/* Top Summary Strip */}
       <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4">
+        <div className="min-w-0 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4">
           <div className="flex items-center justify-between text-xs text-slate-600 dark:text-zinc-400">
             <span>Atrasadas</span>
             <AlertTriangle
-              className={`h-4 w-4 ${overdueQueue.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-zinc-600'}`}
+              className={`h-4 w-4 shrink-0 ${overdueQueue.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-zinc-600'}`}
             />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
+          <div className="mt-2 flex flex-wrap items-baseline gap-2">
             <span
               className={`text-2xl font-semibold tabular-nums ${
                 overdueQueue.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-zinc-100'
@@ -329,14 +329,14 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4">
+        <div className="min-w-0 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4">
           <div className="flex items-center justify-between text-xs text-slate-600 dark:text-zinc-400">
             <span>Para Hoje</span>
             <Clock
-              className={`h-4 w-4 ${todayQueue.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-zinc-600'}`}
+              className={`h-4 w-4 shrink-0 ${todayQueue.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-zinc-600'}`}
             />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
+          <div className="mt-2 flex flex-wrap items-baseline gap-2">
             <span
               className={`text-2xl font-semibold tabular-nums ${
                 todayQueue.length > 0 ? 'text-amber-800 dark:text-amber-300' : 'text-slate-900 dark:text-zinc-100'
@@ -352,20 +352,20 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4">
+        <div className="min-w-0 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4">
           <div className="flex items-center justify-between text-xs text-slate-600 dark:text-zinc-400">
             <span>Próximos 7 dias</span>
-            <CalendarClock className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+            <CalendarClock className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
           </div>
           <div className="mt-2 text-2xl font-semibold text-slate-900 dark:text-zinc-100 tabular-nums">
             {next7Count}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4">
+        <div className="min-w-0 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4">
           <div className="flex items-center justify-between text-xs text-slate-600 dark:text-zinc-400">
-            <span>Estratégia Ativa</span>
-            <Sparkles className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <span className="truncate">Estratégia Ativa</span>
+            <Sparkles className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           </div>
           <div className="mt-2 text-base font-semibold text-slate-900 dark:text-zinc-100">
             {settings.review_strategy === 'adaptive' ? 'Adaptativa' : 'Fixa'}
@@ -377,12 +377,12 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
       </section>
 
       {/* View Tabs */}
-      <div className="inline-flex flex-wrap rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-xs">
+      <div className="flex w-full flex-wrap gap-1 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 p-1 text-xs sm:inline-flex sm:w-auto">
         <button
           id="reviews-tab-priority"
           type="button"
           onClick={() => setViewTab('priority')}
-          className={`rounded-lg px-3.5 py-2 font-medium transition tabular-nums ${
+          className={`flex-1 rounded-lg px-2.5 py-2 text-center font-medium transition tabular-nums sm:flex-none sm:px-3.5 ${
             viewTab === 'priority'
               ? 'bg-white shadow-xs dark:bg-zinc-800 text-slate-900 dark:text-zinc-50'
               : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
@@ -394,7 +394,7 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
           id="reviews-tab-upcoming"
           type="button"
           onClick={() => setViewTab('upcoming')}
-          className={`rounded-lg px-3.5 py-2 font-medium transition tabular-nums ${
+          className={`flex-1 rounded-lg px-2.5 py-2 text-center font-medium transition tabular-nums sm:flex-none sm:px-3.5 ${
             viewTab === 'upcoming'
               ? 'bg-white shadow-xs dark:bg-zinc-800 text-slate-900 dark:text-zinc-50'
               : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
@@ -406,7 +406,7 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
           id="reviews-tab-history"
           type="button"
           onClick={() => setViewTab('history')}
-          className={`rounded-lg px-3.5 py-2 font-medium transition tabular-nums ${
+          className={`flex-1 rounded-lg px-2.5 py-2 text-center font-medium transition tabular-nums sm:flex-none sm:px-3.5 ${
             viewTab === 'history'
               ? 'bg-white shadow-xs dark:bg-zinc-800 text-slate-900 dark:text-zinc-50'
               : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
@@ -440,17 +440,19 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
                 return (
                   <li
                     key={review.id}
-                    className="rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4 transition hover:border-slate-300 dark:hover:border-zinc-700/90"
+                    className="min-w-0 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4 transition hover:border-slate-300 dark:hover:border-zinc-700/90"
                   >
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                       <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-0.5 text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-0.5 text-xs font-semibold text-slate-900 dark:text-zinc-100">
                             <span
-                              className="h-2.5 w-2.5 rounded-full"
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
                               style={{ backgroundColor: subject?.color_hex ?? '#64748b' }}
                             />
-                            {subject?.name ?? 'Disciplina'}
+                            <span className="min-w-0 truncate">
+                              {subject?.name ?? 'Disciplina'}
+                            </span>
                           </span>
 
                           {overdueDays > 0 ? (
@@ -468,7 +470,9 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
                           </span>
                         </div>
 
-                        <div className="text-sm font-medium text-slate-900 dark:text-zinc-100">{topicPath}</div>
+                        <div className="break-words text-sm font-medium text-slate-900 dark:text-zinc-100">
+                          {topicPath}
+                        </div>
 
                         <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
                           <span
@@ -491,7 +495,7 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
                       </div>
 
                       {/* Quick Actions */}
-                      <div className="flex flex-wrap items-center gap-2 self-end lg:self-center">
+                      <div className="flex w-full flex-wrap items-center justify-end gap-2 lg:w-auto">
                         <button
                           type="button"
                           onClick={() => void handleReviewNow(review)}
@@ -517,13 +521,13 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
                           </button>
 
                           {openCompleteMenuId === review.id && (
-                            <div className="absolute right-0 z-20 mt-1.5 w-52 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-1.5 shadow-2xl">
+                            <div className="absolute right-0 z-20 mt-1.5 w-52 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-1.5 shadow-2xl">
                               <button
                                 type="button"
                                 onClick={() => void handleQuickComplete(review)}
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-900"
                               >
-                                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                                <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                                 Concluir rápido (sem sessão)
                               </button>
                               <button
@@ -531,7 +535,7 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
                                 onClick={() => handleManualReviewSession(review)}
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-900"
                               >
-                                <PlusCircle className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                                <PlusCircle className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
                                 Registrar sessão retroativa
                               </button>
                             </div>
@@ -552,7 +556,7 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
                           </button>
 
                           {openSkipMenuId === review.id && (
-                            <div className="absolute right-0 z-20 mt-1.5 w-44 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-1.5 shadow-2xl">
+                            <div className="absolute right-0 z-20 mt-1.5 w-44 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-1.5 shadow-2xl">
                               {[1, 3, 7].map((days) => (
                                 <button
                                   key={days}
@@ -602,30 +606,30 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
                 return (
                   <li
                     key={review.id}
-                    className="flex flex-col gap-3 rounded-2xl border border-slate-200 dark:border-zinc-800/80 bg-slate-50 dark:bg-zinc-900/40 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-200 dark:border-zinc-800/80 bg-slate-50 dark:bg-zinc-900/40 p-4 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono-tabular rounded-md bg-sky-50 dark:bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="font-mono-tabular shrink-0 rounded-md bg-sky-50 dark:bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
                           {formatDateBr(review.scheduled_for_date)}
                         </span>
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-zinc-300">
+                        <span className="inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-zinc-300">
                           <span
-                            className="h-2 w-2 rounded-full"
+                            className="h-2 w-2 shrink-0 rounded-full"
                             style={{ backgroundColor: subject?.color_hex ?? '#64748b' }}
                           />
-                          {subject?.name ?? 'Disciplina'}
+                          <span className="min-w-0 truncate">{subject?.name ?? 'Disciplina'}</span>
                         </span>
                         <span className="font-mono-tabular text-[11px] text-slate-500 dark:text-zinc-500">
                           Revisão #{review.step_index + 1} • {review.interval_days}d
                         </span>
                       </div>
-                      <div className="truncate text-sm font-medium text-slate-900 dark:text-zinc-100">
+                      <div className="break-words text-sm font-medium text-slate-900 dark:text-zinc-100">
                         {buildTopicPath(review.topic_id, topicMap)}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center">
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 self-end sm:self-center">
                       {metrics && metrics.total > 0 && (
                         <span className="font-mono-tabular text-xs text-slate-600 dark:text-zinc-400">
                           {formatPercent(metrics.grossPercent)} Bruto ({metrics.total}q)
@@ -677,12 +681,12 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
                 return (
                   <li
                     key={review.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-slate-50 dark:bg-zinc-900/35 px-4 py-3 text-xs"
+                    className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-slate-50 dark:bg-zinc-900/35 px-4 py-3 text-xs"
                   >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                             review.status === 'completed'
                               ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                               : 'bg-slate-200/75 dark:bg-zinc-800 text-slate-700 dark:text-zinc-400'
@@ -690,23 +694,25 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
                         >
                           {review.status === 'completed' ? 'Concluída' : 'Pulada'}
                         </span>
-                        <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-zinc-300">
+                        <span className="inline-flex max-w-full items-center gap-1.5 font-medium text-slate-700 dark:text-zinc-300">
                           <span
-                            className="h-2 w-2 rounded-full"
+                            className="h-2 w-2 shrink-0 rounded-full"
                             style={{ backgroundColor: subject?.color_hex ?? '#64748b' }}
                           />
-                          {subject?.name ?? 'Disciplina removida'}
+                          <span className="min-w-0 truncate">
+                            {subject?.name ?? 'Disciplina removida'}
+                          </span>
                         </span>
                         <span className="font-mono-tabular text-slate-500 dark:text-zinc-500">
                           Revisão #{review.step_index + 1} • {review.interval_days}d
                         </span>
                       </div>
-                      <div className="truncate font-medium text-slate-800 dark:text-zinc-200">
+                      <div className="break-words font-medium text-slate-800 dark:text-zinc-200">
                         {buildTopicPath(review.topic_id, topicMap)}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 font-mono-tabular text-slate-600 dark:text-zinc-400">
+                    <div className="flex shrink-0 items-center gap-3 font-mono-tabular text-slate-600 dark:text-zinc-400">
                       {review.last_accuracy_pct !== null && (
                         <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                           {formatPercent(review.last_accuracy_pct)}
@@ -727,23 +733,27 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
         <ModalBackdrop
           onClose={() => setBatchModalOpen(false)}
           ariaLabelledBy="batch-reschedule-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-4"
         >
-          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-5 py-4">
-              <h2 id="batch-reschedule-title" className="text-base font-semibold text-slate-900 dark:text-zinc-100">
+          <div className="flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl sm:w-full">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-zinc-800 px-4 py-3.5 sm:px-5 sm:py-4">
+              <h2
+                id="batch-reschedule-title"
+                className="min-w-0 truncate text-base font-semibold text-slate-900 dark:text-zinc-100"
+              >
                 Reagendar Atrasadas em Lote
               </h2>
               <button
                 type="button"
                 onClick={() => setBatchModalOpen(false)}
-                className="rounded-lg p-1 text-slate-600 dark:text-zinc-400 hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
+                aria-label="Fechar modal de reagendamento"
+                className="shrink-0 rounded-lg p-1 text-slate-600 dark:text-zinc-400 hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="space-y-4 p-5">
+            <div className="flex-1 space-y-4 overflow-x-hidden overflow-y-auto p-4 sm:p-5">
               <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
                 Distribui <strong className="text-slate-800 dark:text-zinc-200">{overdueQueue.length}</strong> revisão(ões) atrasada(s) uniformemente a partir de hoje, mantendo os tópicos de{' '}
                 <strong className="text-slate-800 dark:text-zinc-200">pior acurácia nos primeiros dias</strong>.
@@ -805,7 +815,7 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/40 px-5 py-3.5">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/40 px-4 py-3 sm:px-5 sm:py-3.5">
               <button
                 type="button"
                 onClick={() => setBatchModalOpen(false)}

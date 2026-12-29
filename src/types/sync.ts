@@ -81,5 +81,7 @@ export interface SyncResult {
   filesPulled: number;
   filesPushed: number;
   mergedEntities: number;
+  pulledCount: number;
+  pushedCount: number;
   error?: string;
 }

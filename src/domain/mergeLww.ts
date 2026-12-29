@@ -66,6 +66,7 @@ export interface CollectionMergeResult<T extends SyncableBase> {
   merged: CleanEntity<T>[];
   needsPush: boolean;
   remoteChangedCount: number;
+  localChangedCount: number;
 }
 
 export function deepEqual(a: unknown, b: unknown): boolean {
@@ -118,6 +119,7 @@ export function mergeCollectionsLww<T extends SyncableBase>(
   const merged: CleanEntity<T>[] = [];
   let needsPush = false;
   let remoteChangedCount = 0;
+  let localChangedCount = 0;
 
   for (const id of allIds) {
     const local = localMap.get(id);
@@ -128,6 +130,7 @@ export function mergeCollectionsLww<T extends SyncableBase>(
     if (source === 'local') {
       if (!remote || !deepEqual(winner, remote) || local?.is_dirty) {
         needsPush = true;
+        localChangedCount += 1;
       }
     } else if (!local || !deepEqual(stripLocalFields(local), winner)) {
       remoteChangedCount += 1;
@@ -141,6 +144,7 @@ export function mergeCollectionsLww<T extends SyncableBase>(
     merged,
     needsPush,
     remoteChangedCount,
+    localChangedCount,
   };
 }
 

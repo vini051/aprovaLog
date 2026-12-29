@@ -108,9 +108,9 @@ export function StudyPage() {
       : 'bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-zinc-800';
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">Estudar</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">
             Cronômetro resiliente a recarregamento com Web Worker dedicado para Pomodoro em segundo plano.
@@ -121,7 +121,7 @@ export function StudyPage() {
           id="btn-study-manual-entry"
           type="button"
           onClick={() => openManualSessionModal()}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-slate-900 dark:text-zinc-100 transition hover:bg-slate-200/80 dark:hover:bg-zinc-800"
+          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-slate-900 dark:text-zinc-100 transition hover:bg-slate-200/80 dark:hover:bg-zinc-800 sm:w-auto"
         >
           <PlusCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           Lançamento Manual Retroativo
@@ -130,16 +130,16 @@ export function StudyPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Main Timer Panel */}
-        <section className="flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-6 lg:col-span-7">
+        <section className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4 sm:p-6 lg:col-span-7">
           <div>
             {/* Mode Switcher & Phase Controls */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-1 text-xs">
+              <div className="grid w-full grid-cols-2 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-950 p-1 text-xs sm:inline-flex sm:w-auto">
                 <button
                   id="timer-mode-free"
                   type="button"
                   onClick={() => void switchTimerMode('free')}
-                  className={`rounded-lg px-3.5 py-1.5 font-medium transition ${
+                  className={`rounded-lg px-3 py-1.5 font-medium transition sm:px-3.5 ${
                     !isPomodoro
                       ? 'bg-white shadow-xs dark:bg-zinc-800 text-slate-900 dark:text-zinc-50'
                       : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
@@ -151,7 +151,7 @@ export function StudyPage() {
                   id="timer-mode-pomodoro"
                   type="button"
                   onClick={() => void switchTimerMode('pomodoro')}
-                  className={`tabular-nums rounded-lg px-3.5 py-1.5 font-medium transition ${
+                  className={`tabular-nums truncate rounded-lg px-2.5 py-1.5 font-medium transition sm:px-3.5 ${
                     isPomodoro
                       ? 'bg-white shadow-xs dark:bg-zinc-800 text-slate-900 dark:text-zinc-50'
                       : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
@@ -169,7 +169,7 @@ export function StudyPage() {
             </div>
 
             {isPomodoro && (
-              <div className="mt-4 flex items-center gap-2">
+              <div className="mt-4 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void switchPomodoroPhase('work')}
@@ -198,10 +198,10 @@ export function StudyPage() {
             )}
 
             {/* Giant Tabular Clock */}
-            <div className="my-10 flex flex-col items-center justify-center text-center">
+            <div className="my-8 flex flex-col items-center justify-center text-center sm:my-10">
               <div
                 id="timer-clock-display"
-                className="font-mono-tabular text-6xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50 sm:text-7xl"
+                className="font-mono-tabular max-w-full text-5xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50 sm:text-7xl"
               >
                 {primaryClockDisplay}
               </div>
@@ -287,15 +287,15 @@ export function StudyPage() {
 
           {/* Utility toggles bar */}
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-zinc-800/80 pt-4 text-xs">
-            <label className="inline-flex cursor-pointer items-center gap-2.5 text-slate-700 dark:text-zinc-300">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-slate-700 dark:text-zinc-300">
               <input
                 type="checkbox"
                 checked={wakeLockEnabled}
                 disabled={!wakeLockSupported}
                 onChange={(e) => setWakeLockEnabled(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 accent-emerald-500 disabled:opacity-40"
+                className="h-4 w-4 shrink-0 rounded border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 accent-emerald-500 disabled:opacity-40"
               />
-              <Sun className="h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
+              <Sun className="h-3.5 w-3.5 shrink-0 text-slate-600 dark:text-zinc-400" />
               <span>
                 Manter tela ativa
                 {!wakeLockSupported && (
@@ -304,7 +304,7 @@ export function StudyPage() {
               </span>
             </label>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => playPomodoroChime('work')}
@@ -340,7 +340,7 @@ export function StudyPage() {
         </section>
 
         {/* Session Context Configuration Panel */}
-        <section className="space-y-4 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-5 lg:col-span-5">
+        <section className="min-w-0 space-y-4 rounded-2xl border border-slate-200 dark:border-zinc-800/90 bg-white shadow-xs dark:bg-zinc-900/50 dark:shadow-none p-4 sm:p-5 lg:col-span-5">
           <div>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Contexto da Sessão Atual</h2>
             <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400">
@@ -349,7 +349,7 @@ export function StudyPage() {
           </div>
 
           <div className="space-y-3.5">
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="timer-exam-select"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -360,7 +360,7 @@ export function StudyPage() {
                 id="timer-exam-select"
                 value={activeTimer.exam_id ?? ''}
                 onChange={(e) => void updateTimerSetup({ exam_id: e.target.value || null })}
-                className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Sem edital específico</option>
                 {activeTimer.exam_id && !exams.some((e) => e.id === activeTimer.exam_id) && (
@@ -374,7 +374,7 @@ export function StudyPage() {
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="timer-subject-select"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -390,7 +390,7 @@ export function StudyPage() {
                     selected_topic_ids: [],
                   })
                 }
-                className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Selecione uma disciplina...</option>
                 {activeTimer.subject_id &&

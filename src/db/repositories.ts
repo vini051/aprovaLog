@@ -16,7 +16,11 @@ import {
   type Subject,
   type Topic,
 } from '../types/domain';
-import type { ParsedSyllabusResult, ParsedTopicNode } from '../domain/syllabusParser';
+import {
+  normalizeCanonicalName,
+  type ParsedSyllabusResult,
+  type ParsedTopicNode,
+} from '../domain/syllabusParser';
 import {
   addDaysToDateKey,
   buildInitialReviewPlan,
@@ -1201,26 +1205,78 @@ export async function applyBulkSyllabusImport(
   parsed: ParsedSyllabusResult,
   examId: string | null,
 ): Promise<{ createdSubjects: number; createdTopics: number; linkedExamTopics: number }> {
+  if (!parsed || parsed.subjects.length === 0) {
+    return { createdSubjects: 0, createdTopics: 0, linkedExamTopics: 0 };
+  }
+
   let createdSubjects = 0;
   let createdTopics = 0;
   let linkedExamTopics = 0;
 
   await db.transaction('rw', [db.subjects, db.topics, db.exam_topics], async () => {
-    const trackedSubjects = await db.subjects
-      .filter((s) => s.deleted_at === null && !s.is_archived)
-      .toArray();
+    const [existingSubjects, existingTopics, existingExamTopics] = await Promise.all([
+      db.subjects.toArray(),
+      db.topics.toArray(),
+      examId ? db.exam_topics.where('exam_id').equals(examId).toArray() : Promise.resolve([]),
+    ]);
+
+    const activeSubjectById = new Map<string, Subject>();
+    const activeSubjectByNorm = new Map<string, Subject>();
+    const trackedColorSubjects: Subject[] = [];
+
+    for (const s of existingSubjects) {
+      if (s.deleted_at !== null) continue;
+      activeSubjectById.set(s.id, s);
+      activeSubjectByNorm.set(normalizeCanonicalName(s.name), s);
+      if (!s.is_archived) {
+        trackedColorSubjects.push(s);
+      }
+    }
+
+    const activeTopicById = new Map<string, Topic>();
+    const activeTopicByKey = new Map<string, Topic>();
+    const nextSortOrderByParent = new Map<string, number>();
+
+    for (const t of existingTopics) {
+      if (t.deleted_at !== null) continue;
+      activeTopicById.set(t.id, t);
+      const parentScope = `${t.subject_id}::${t.parent_topic_id ?? 'ROOT'}`;
+      const canonicalKey = `${parentScope}::${normalizeCanonicalName(t.name)}`;
+      if (!activeTopicByKey.has(canonicalKey)) {
+        activeTopicByKey.set(canonicalKey, t);
+      }
+      const prevNext = nextSortOrderByParent.get(parentScope) ?? 0;
+      if (t.sort_order + 1 > prevNext) {
+        nextSortOrderByParent.set(parentScope, t.sort_order + 1);
+      }
+    }
+
+    const examTopicByTopicId = new Map<string, ExamTopic>();
+    for (const et of existingExamTopics) {
+      examTopicByTopicId.set(et.topic_id, et);
+    }
+
+    const newSubjects: Subject[] = [];
+    const newTopics: Topic[] = [];
+    const examTopicsToPutMap = new Map<string, ExamTopic>();
+    const ts = nowUtcIso();
     let rotationOffset = 0;
 
     for (const subjNode of parsed.subjects) {
-      let subjectId = subjNode.existingSubjectId;
-      if (!subjectId) {
-        const ts = nowUtcIso();
-        subjectId = createUuid();
-        const pickedColor = pickNextUnusedSubjectColor(trackedSubjects, rotationOffset);
-        const subject: Subject = {
-          id: subjectId,
-          name: subjNode.name,
-          short_name: deriveShortName(subjNode.name),
+      const cleanSubjectName = subjNode.name.trim();
+      const normSubject = normalizeCanonicalName(cleanSubjectName);
+      if (!normSubject) continue;
+
+      let matchedSubject: Subject | undefined =
+        (subjNode.existingSubjectId ? activeSubjectById.get(subjNode.existingSubjectId) : undefined) ??
+        activeSubjectByNorm.get(normSubject);
+
+      if (!matchedSubject) {
+        const pickedColor = pickNextUnusedSubjectColor(trackedColorSubjects, rotationOffset);
+        const createdSubject: Subject = {
+          id: createUuid(),
+          name: cleanSubjectName,
+          short_name: deriveShortName(cleanSubjectName),
           color_hex: pickedColor,
           is_archived: false,
           updated_at: ts,
@@ -1228,84 +1284,114 @@ export async function applyBulkSyllabusImport(
           is_dirty: true,
         };
         rotationOffset += 1;
-        trackedSubjects.push(subject);
-        await db.subjects.put(subject);
+        trackedColorSubjects.push(createdSubject);
+        activeSubjectById.set(createdSubject.id, createdSubject);
+        activeSubjectByNorm.set(normSubject, createdSubject);
+        newSubjects.push(createdSubject);
+        matchedSubject = createdSubject;
         createdSubjects += 1;
       }
 
-      const persistTopicTree = async (
-        nodes: readonly ParsedTopicNode[],
-        parentTopicId: string | null,
-      ): Promise<void> => {
-        const siblings = await db.topics
-          .where('subject_id')
-          .equals(subjectId as string)
-          .filter((t) => t.deleted_at === null && t.parent_topic_id === parentTopicId)
-          .toArray();
-        let nextSortOrder = siblings.reduce((max, t) => Math.max(max, t.sort_order), -1) + 1;
+      const subjectId = matchedSubject.id;
 
-        for (const node of nodes) {
-          let topicId = node.existingTopicId;
-          if (!topicId) {
-            const ts = nowUtcIso();
-            topicId = createUuid();
-            const created: Topic = {
-              id: topicId,
-              subject_id: subjectId as string,
-              parent_topic_id: parentTopicId,
-              name: node.name,
-              sort_order: nextSortOrder,
+      // Iterative pre-order DFS preserving sibling order without recursion depth risk
+      const stack: Array<{ node: ParsedTopicNode; parentTopicId: string | null }> = [];
+      for (let i = subjNode.topics.length - 1; i >= 0; i -= 1) {
+        stack.push({ node: subjNode.topics[i], parentTopicId: null });
+      }
+
+      while (stack.length > 0) {
+        const { node, parentTopicId } = stack.pop()!;
+        const cleanTopicName = node.name.trim();
+        const normTopic = normalizeCanonicalName(cleanTopicName);
+        if (!normTopic) continue;
+
+        const parentScope = `${subjectId}::${parentTopicId ?? 'ROOT'}`;
+        const canonicalKey = `${parentScope}::${normTopic}`;
+
+        let matchedTopic: Topic | undefined;
+        if (node.existingTopicId) {
+          const byId = activeTopicById.get(node.existingTopicId);
+          if (byId && byId.subject_id === subjectId && byId.parent_topic_id === parentTopicId) {
+            matchedTopic = byId;
+          }
+        }
+        if (!matchedTopic) {
+          matchedTopic = activeTopicByKey.get(canonicalKey);
+        }
+
+        if (!matchedTopic) {
+          const nextOrder = nextSortOrderByParent.get(parentScope) ?? 0;
+          nextSortOrderByParent.set(parentScope, nextOrder + 1);
+          const createdTopic: Topic = {
+            id: createUuid(),
+            subject_id: subjectId,
+            parent_topic_id: parentTopicId,
+            name: cleanTopicName,
+            sort_order: nextOrder,
+            updated_at: ts,
+            deleted_at: null,
+            is_dirty: true,
+          };
+          activeTopicById.set(createdTopic.id, createdTopic);
+          activeTopicByKey.set(canonicalKey, createdTopic);
+          newTopics.push(createdTopic);
+          matchedTopic = createdTopic;
+          createdTopics += 1;
+        }
+
+        const topicId = matchedTopic.id;
+
+        if (examId) {
+          const existingLink = examTopicByTopicId.get(topicId);
+          if (!existingLink) {
+            const createdLink: ExamTopic = {
+              id: createUuid(),
+              exam_id: examId,
+              topic_id: topicId,
+              syllabus_code: node.syllabusCode,
+              weight: 1,
+              theory_completed: false,
               updated_at: ts,
               deleted_at: null,
               is_dirty: true,
             };
-            nextSortOrder += 1;
-            await db.topics.put(created);
-            createdTopics += 1;
-          }
-
-          if (examId) {
-            const existingLink = await db.exam_topics
-              .where('[exam_id+topic_id]')
-              .equals([examId, topicId])
-              .first();
-            const ts = nowUtcIso();
-
-            if (!existingLink) {
-              await db.exam_topics.put({
-                id: createUuid(),
-                exam_id: examId,
-                topic_id: topicId,
-                syllabus_code: node.syllabusCode,
-                weight: 1,
-                theory_completed: false,
-                updated_at: ts,
-                deleted_at: null,
-                is_dirty: true,
-              });
-              linkedExamTopics += 1;
-            } else if (
-              existingLink.deleted_at !== null ||
-              (node.syllabusCode && !existingLink.syllabus_code)
-            ) {
-              await db.exam_topics.put({
-                ...existingLink,
-                syllabus_code: node.syllabusCode ?? existingLink.syllabus_code,
-                deleted_at: null,
-                updated_at: ts,
-                is_dirty: true,
-              });
-              linkedExamTopics += 1;
-            }
-          }
-
-          if (node.children.length > 0) {
-            await persistTopicTree(node.children, topicId);
+            examTopicByTopicId.set(topicId, createdLink);
+            examTopicsToPutMap.set(topicId, createdLink);
+            linkedExamTopics += 1;
+          } else if (
+            existingLink.deleted_at !== null ||
+            (node.syllabusCode && !existingLink.syllabus_code)
+          ) {
+            const updatedLink: ExamTopic = {
+              ...existingLink,
+              syllabus_code: node.syllabusCode ?? existingLink.syllabus_code,
+              deleted_at: null,
+              updated_at: ts,
+              is_dirty: true,
+            };
+            examTopicByTopicId.set(topicId, updatedLink);
+            examTopicsToPutMap.set(topicId, updatedLink);
+            linkedExamTopics += 1;
           }
         }
-      };
 
-      await persistTopicTree(subjNode.topics, null);
+        for (let i = node.children.length - 1; i >= 0; i -= 1) {
+          stack.push({ node: node.children[i], parentTopicId: topicId });
+        }
+      }
+    }
+
+    const newExamTopics = Array.from(examTopicsToPutMap.values());
+
+    if (newSubjects.length > 0) {
+      await db.subjects.bulkPut(newSubjects);
+    }
+    if (newTopics.length > 0) {
+      await db.topics.bulkPut(newTopics);
+    }
+    if (newExamTopics.length > 0) {
+      await db.exam_topics.bulkPut(newExamTopics);
     }
   });
 

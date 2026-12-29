@@ -613,25 +613,25 @@ export function SessionFormModal() {
       ariaLabelledBy="session-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-4"
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-5 py-4">
-          <h2 id="session-modal-title" className="text-base font-semibold text-slate-900 dark:text-zinc-100">
+      <div className="flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl sm:w-full">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 dark:border-zinc-800 px-4 py-3.5 sm:px-5 sm:py-4">
+          <h2 id="session-modal-title" className="min-w-0 truncate text-base font-semibold text-slate-900 dark:text-zinc-100">
             {title}
           </h2>
           <button
             type="button"
             onClick={closeSessionModal}
             aria-label="Fechar modal"
-            className="rounded-lg p-1.5 text-slate-600 dark:text-zinc-400 transition hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
+            className="shrink-0 rounded-lg p-1.5 text-slate-600 dark:text-zinc-400 transition hover:bg-slate-200/80 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 space-y-5 overflow-y-auto p-5">
+        <form onSubmit={handleSubmit} className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto p-4 sm:p-5">
           {/* Row 1: Date/Time + Duration (hh:mm) */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="session-started-at"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -644,16 +644,16 @@ export function SessionFormModal() {
                 required
                 value={startedLocal}
                 onChange={(e) => setStartedLocal(e.target.value)}
-                className="font-mono-tabular w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="font-mono-tabular w-full min-w-0 max-w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400">
                 Duração Líquida (hh:mm)
               </label>
-              <div className="flex items-center gap-2">
-                <div className="flex items-center rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-2.5 py-1.5 focus-within:border-emerald-500">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex shrink-0 items-center rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-2.5 py-1.5 focus-within:border-emerald-500">
                   <input
                     id="session-duration-hours"
                     type="number"
@@ -700,7 +700,7 @@ export function SessionFormModal() {
 
           {/* Row 2: Exam (optional) + Subject (required) */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="session-exam"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -714,7 +714,7 @@ export function SessionFormModal() {
                   userTouchedExamRef.current = true;
                   setExamId(e.target.value);
                 }}
-                className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Sem edital específico</option>
                 {examId && !exams.some((e) => e.id === examId) && (
@@ -728,7 +728,7 @@ export function SessionFormModal() {
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="session-subject"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -740,7 +740,7 @@ export function SessionFormModal() {
                 required
                 value={subjectId}
                 onChange={(e) => handleSubjectChange(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="w-full min-w-0 max-w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Selecione uma disciplina...</option>
                 {subjectId && !subjects.some((s) => s.id === subjectId) && (
@@ -763,7 +763,7 @@ export function SessionFormModal() {
             >
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <div className="space-y-2">
+                <div className="min-w-0 space-y-2">
                   <p className="leading-relaxed">
                     Esta data é anterior ao início da{' '}
                     <strong>Rodada {retroactiveRoundConflict.cycle.current_round}</strong> (
@@ -778,7 +778,7 @@ export function SessionFormModal() {
                       type="checkbox"
                       checked={rewindActiveCycleRound}
                       onChange={(e) => setRewindActiveCycleRound(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-amber-600 dark:accent-amber-400"
+                      className="h-3.5 w-3.5 shrink-0 accent-amber-600 dark:accent-amber-400"
                     />
                     <span>
                       Recuar início da Rodada {retroactiveRoundConflict.cycle.current_round} para incluir esta sessão
@@ -848,7 +848,7 @@ export function SessionFormModal() {
               </span>
 
               {selectedTopicIds.length >= 2 && (
-                <div className="inline-flex rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-0.5 text-[11px]">
+                <div className="inline-flex max-w-full flex-wrap rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] dark:border-zinc-800 dark:bg-zinc-950">
                   <button
                     type="button"
                     onClick={() => setQuestionsMode('by_topic')}
@@ -858,7 +858,7 @@ export function SessionFormModal() {
                         : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                     }`}
                   >
-                    <ListTree className="h-3.5 w-3.5" />
+                    <ListTree className="h-3.5 w-3.5 shrink-0" />
                     Detalhar por assunto
                   </button>
                   <button
@@ -870,7 +870,7 @@ export function SessionFormModal() {
                         : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                     }`}
                   >
-                    <Layers className="h-3.5 w-3.5" />
+                    <Layers className="h-3.5 w-3.5 shrink-0" />
                     Total da disciplina
                   </button>
                 </div>
@@ -945,13 +945,13 @@ export function SessionFormModal() {
                   return (
                     <div
                       key={tid}
-                      className="rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-slate-50 dark:bg-zinc-950/70 p-3"
+                      className="min-w-0 rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-slate-50 dark:bg-zinc-950/70 p-3"
                     >
-                      <div className="mb-2 truncate text-xs font-medium text-slate-800 dark:text-zinc-200">
+                      <div className="mb-2 break-words text-xs font-medium text-slate-800 dark:text-zinc-200">
                         {topicNameMap.get(tid) ?? 'Assunto selecionado'}
                       </div>
                       <div className="grid grid-cols-3 gap-2.5">
-                        <div>
+                        <div className="min-w-0">
                           <label className="mb-1 block text-[11px] text-emerald-600 dark:text-emerald-400">
                             Acertos
                           </label>
@@ -964,7 +964,7 @@ export function SessionFormModal() {
                             className="font-mono-tabular w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-2.5 py-1.5 text-sm font-semibold text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
                           />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <label className="mb-1 block text-[11px] text-rose-600 dark:text-rose-400">
                             Erros
                           </label>
@@ -977,7 +977,7 @@ export function SessionFormModal() {
                             className="font-mono-tabular w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-2.5 py-1.5 text-sm font-semibold text-slate-900 dark:text-zinc-100 focus:border-rose-500 focus:outline-none"
                           />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <label className="mb-1 block text-[11px] text-slate-600 dark:text-zinc-400">
                             Em branco
                           </label>
@@ -1003,7 +1003,7 @@ export function SessionFormModal() {
                 <span className="text-slate-600 dark:text-zinc-400">
                   Total: <strong className="text-slate-900 dark:text-zinc-100">{liveMetrics.total}</strong> ({liveMetrics.correct}C / {liveMetrics.wrong}E / {liveMetrics.blank}B)
                 </span>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="text-slate-700 dark:text-zinc-300">
                     Bruto:{' '}
                     <strong className="text-emerald-600 dark:text-emerald-400">
@@ -1028,7 +1028,7 @@ export function SessionFormModal() {
               <div className="space-y-2.5 rounded-xl border border-slate-200 dark:border-zinc-800/90 bg-slate-50 dark:bg-zinc-900/35 p-3.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-zinc-200">
-                    <CalendarClock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <CalendarClock className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                     Revisões Espaçadas ({settings.review_strategy === 'adaptive' ? 'Adaptativa' : 'Fixa'})
                   </div>
                 </div>
@@ -1041,17 +1041,19 @@ export function SessionFormModal() {
                         type="checkbox"
                         checked={completePendingReview}
                         onChange={(e) => setCompletePendingReview(e.target.checked)}
-                        className="h-3.5 w-3.5 accent-emerald-500"
+                        className="h-3.5 w-3.5 shrink-0 accent-emerald-500"
                       />
-                      Concluir revisão pendente e agendar próxima ({reviewPreview.withPending.length}{' '}
-                      {reviewPreview.withPending.length === 1 ? 'tópico' : 'tópicos'})
+                      <span>
+                        Concluir revisão pendente e agendar próxima ({reviewPreview.withPending.length}{' '}
+                        {reviewPreview.withPending.length === 1 ? 'tópico' : 'tópicos'})
+                      </span>
                     </label>
                     {completePendingReview && (
                       <ul className="space-y-1 pl-5 text-[11px] text-slate-600 dark:text-zinc-400 tabular-nums">
                         {reviewPreview.withPending.map((item) => (
-                          <li key={item.topicId} className="flex flex-wrap items-center justify-between gap-1">
-                            <span className="truncate text-slate-700 dark:text-zinc-300">{item.topicName}</span>
-                            <span className="text-emerald-600 dark:text-emerald-400">
+                          <li key={item.topicId} className="flex min-w-0 flex-wrap items-center justify-between gap-1">
+                            <span className="min-w-0 break-words text-slate-700 dark:text-zinc-300">{item.topicName}</span>
+                            <span className="shrink-0 text-emerald-600 dark:text-emerald-400">
                               Próxima: {formatDateBr(item.nextDate)} (+{item.nextInterval}d)
                               {item.accuracyPct !== null
                                 ? ` • ${formatPercent(item.accuracyPct)}`
@@ -1072,10 +1074,12 @@ export function SessionFormModal() {
                         type="checkbox"
                         checked={scheduleNewReviews}
                         onChange={(e) => setScheduleNewReviews(e.target.checked)}
-                        className="h-3.5 w-3.5 accent-emerald-500"
+                        className="h-3.5 w-3.5 shrink-0 accent-emerald-500"
                       />
-                      Agendar revisão espaçada ({reviewPreview.withoutPending.length}{' '}
-                      {reviewPreview.withoutPending.length === 1 ? 'novo tópico' : 'novos tópicos'})
+                      <span>
+                        Agendar revisão espaçada ({reviewPreview.withoutPending.length}{' '}
+                        {reviewPreview.withoutPending.length === 1 ? 'novo tópico' : 'novos tópicos'})
+                      </span>
                     </label>
                     {scheduleNewReviews && (
                       <p className="pl-5 text-[11px] text-slate-600 dark:text-zinc-400 tabular-nums">
@@ -1093,7 +1097,7 @@ export function SessionFormModal() {
 
           {/* Row 6: Pages & Notes */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="session-pages"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -1112,7 +1116,7 @@ export function SessionFormModal() {
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div className="min-w-0 sm:col-span-2">
               <label
                 htmlFor="session-notes"
                 className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
@@ -1134,7 +1138,7 @@ export function SessionFormModal() {
             <span className="text-xs text-slate-500 dark:text-zinc-500">
               {!subjectId ? 'Selecione uma disciplina para habilitar o salvamento.' : ''}
             </span>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={closeSessionModal}
@@ -1148,7 +1152,7 @@ export function SessionFormModal() {
                 disabled={saving || !subjectId}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 dark:bg-emerald-500 px-5 py-2 text-sm font-semibold text-white dark:text-zinc-950 transition hover:bg-emerald-500 dark:hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Check className="h-4 w-4" />
+                <Check className="h-4 w-4 shrink-0" />
                 {saving ? 'Salvando...' : 'Salvar Sessão'}
               </button>
             </div>
