@@ -23,7 +23,7 @@ import {
   calculateNextReview,
   extractTopicAccuracyFromSession,
 } from '../domain/reviewEngine';
-import { toLocalDateKey } from '../domain/streak';
+import { getStartOfLocalDayIsoUtc, toLocalDateKey } from '../domain/streak';
 
 export function nowUtcIso(): string {
   return new Date().toISOString();
@@ -406,7 +406,15 @@ function sanitizeCycleMinutes(value: number, fallback = 60): number {
   return Math.max(5, Math.round(value));
 }
 
-export async function createStudySession(input: StudySessionInput): Promise<StudySession> {
+export interface SaveSessionCycleOptions {
+  rewindCycleId?: string | null;
+}
+
+export async function createStudySession(
+  input: StudySessionInput,
+  options?: SaveSessionCycleOptions,
+): Promise<StudySession> {
+  const ts = nowUtcIso();
   const session: StudySession = {
     ...input,
     duration_seconds: sanitizeNonNegInt(input.duration_seconds, 0),
@@ -423,11 +431,32 @@ export async function createStudySession(input: StudySessionInput): Promise<Stud
     aggregate_questions_wrong: sanitizeNonNegInt(input.aggregate_questions_wrong, 0),
     aggregate_questions_blank: sanitizeNonNegInt(input.aggregate_questions_blank, 0),
     id: createUuid(),
-    updated_at: nowUtcIso(),
+    updated_at: ts,
     deleted_at: null,
     is_dirty: true,
   };
-  await db.study_sessions.put(session);
+
+  if (options?.rewindCycleId) {
+    const cycleId = options.rewindCycleId;
+    await db.transaction('rw', [db.study_sessions, db.study_cycles], async () => {
+      await db.study_sessions.put(session);
+      const cycle = await db.study_cycles.get(cycleId);
+      if (cycle && cycle.deleted_at === null) {
+        const sessionMs = Date.parse(session.started_at_utc);
+        const cycleMs = Date.parse(cycle.round_started_at_utc);
+        if (!Number.isNaN(sessionMs) && (Number.isNaN(cycleMs) || sessionMs < cycleMs)) {
+          await db.study_cycles.put({
+            ...cycle,
+            round_started_at_utc: session.started_at_utc,
+            updated_at: ts,
+            is_dirty: true,
+          });
+        }
+      }
+    });
+  } else {
+    await db.study_sessions.put(session);
+  }
   return session;
 }
 
@@ -440,69 +469,91 @@ export async function createStudySession(input: StudySessionInput): Promise<Stud
 export async function updateStudySession(
   id: string,
   patch: Partial<StudySessionInput>,
+  options?: SaveSessionCycleOptions,
 ): Promise<StudySession | undefined> {
-  return db.transaction('rw', [db.study_sessions, db.pending_tombstones], async () => {
-    const existing = await db.study_sessions.get(id);
-    if (!existing) return undefined;
+  return db.transaction(
+    'rw',
+    [db.study_sessions, db.pending_tombstones, db.study_cycles],
+    async () => {
+      const existing = await db.study_sessions.get(id);
+      if (!existing) return undefined;
 
-    const nextStartedAt = patch.started_at_utc ?? existing.started_at_utc;
-    const oldMonth = monthKeyFromIso(existing.started_at_utc);
-    const newMonth = monthKeyFromIso(nextStartedAt);
+      const nextStartedAt = patch.started_at_utc ?? existing.started_at_utc;
+      const oldMonth = monthKeyFromIso(existing.started_at_utc);
+      const newMonth = monthKeyFromIso(nextStartedAt);
 
-    const existingMs = Date.parse(existing.updated_at);
-    const nowMs = Date.now();
-    let nextUpdatedAt = new Date(
-      Number.isFinite(existingMs) && existingMs >= nowMs ? existingMs + 1 : nowMs,
-    ).toISOString();
+      const existingMs = Date.parse(existing.updated_at);
+      const nowMs = Date.now();
+      let nextUpdatedAt = new Date(
+        Number.isFinite(existingMs) && existingMs >= nowMs ? existingMs + 1 : nowMs,
+      ).toISOString();
 
-    if (oldMonth !== newMonth) {
-      const baseMs = Number.isFinite(existingMs) && existingMs >= nowMs ? existingMs + 1 : nowMs;
-      const tombstoneTs = new Date(baseMs).toISOString();
-      nextUpdatedAt = new Date(baseMs + 1).toISOString();
+      if (oldMonth !== newMonth) {
+        const baseMs = Number.isFinite(existingMs) && existingMs >= nowMs ? existingMs + 1 : nowMs;
+        const tombstoneTs = new Date(baseMs).toISOString();
+        nextUpdatedAt = new Date(baseMs + 1).toISOString();
 
-      await db.pending_tombstones.put({
-        id: existing.id,
-        month_key: oldMonth,
-        deleted_at: tombstoneTs,
-      });
+        await db.pending_tombstones.put({
+          id: existing.id,
+          month_key: oldMonth,
+          deleted_at: tombstoneTs,
+        });
 
-      // If the session was moved back into a previously tombstoned month before sync, clear that stale tombstone
-      await db.pending_tombstones.delete([existing.id, newMonth]);
-    }
+        // If the session was moved back into a previously tombstoned month before sync, clear that stale tombstone
+        await db.pending_tombstones.delete([existing.id, newMonth]);
+      }
 
-    const updated: StudySession = {
-      ...existing,
-      ...patch,
-      duration_seconds:
-        patch.duration_seconds !== undefined
-          ? sanitizeNonNegInt(patch.duration_seconds, existing.duration_seconds)
-          : existing.duration_seconds,
-      pages_read:
-        patch.pages_read !== undefined
-          ? patch.pages_read === null
-            ? null
-            : sanitizeNonNegInt(patch.pages_read, 0)
-          : existing.pages_read,
-      aggregate_questions_correct:
-        patch.aggregate_questions_correct !== undefined
-          ? sanitizeNonNegInt(patch.aggregate_questions_correct, 0)
-          : existing.aggregate_questions_correct,
-      aggregate_questions_wrong:
-        patch.aggregate_questions_wrong !== undefined
-          ? sanitizeNonNegInt(patch.aggregate_questions_wrong, 0)
-          : existing.aggregate_questions_wrong,
-      aggregate_questions_blank:
-        patch.aggregate_questions_blank !== undefined
-          ? sanitizeNonNegInt(patch.aggregate_questions_blank, 0)
-          : existing.aggregate_questions_blank,
-      started_at_utc: nextStartedAt,
-      updated_at: nextUpdatedAt,
-      is_dirty: true,
-    };
+      const updated: StudySession = {
+        ...existing,
+        ...patch,
+        duration_seconds:
+          patch.duration_seconds !== undefined
+            ? sanitizeNonNegInt(patch.duration_seconds, existing.duration_seconds)
+            : existing.duration_seconds,
+        pages_read:
+          patch.pages_read !== undefined
+            ? patch.pages_read === null
+              ? null
+              : sanitizeNonNegInt(patch.pages_read, 0)
+            : existing.pages_read,
+        aggregate_questions_correct:
+          patch.aggregate_questions_correct !== undefined
+            ? sanitizeNonNegInt(patch.aggregate_questions_correct, 0)
+            : existing.aggregate_questions_correct,
+        aggregate_questions_wrong:
+          patch.aggregate_questions_wrong !== undefined
+            ? sanitizeNonNegInt(patch.aggregate_questions_wrong, 0)
+            : existing.aggregate_questions_wrong,
+        aggregate_questions_blank:
+          patch.aggregate_questions_blank !== undefined
+            ? sanitizeNonNegInt(patch.aggregate_questions_blank, 0)
+            : existing.aggregate_questions_blank,
+        started_at_utc: nextStartedAt,
+        updated_at: nextUpdatedAt,
+        is_dirty: true,
+      };
 
-    await db.study_sessions.put(updated);
-    return updated;
-  });
+      await db.study_sessions.put(updated);
+
+      if (options?.rewindCycleId) {
+        const cycle = await db.study_cycles.get(options.rewindCycleId);
+        if (cycle && cycle.deleted_at === null) {
+          const sessionMs = Date.parse(updated.started_at_utc);
+          const cycleMs = Date.parse(cycle.round_started_at_utc);
+          if (!Number.isNaN(sessionMs) && (Number.isNaN(cycleMs) || sessionMs < cycleMs)) {
+            await db.study_cycles.put({
+              ...cycle,
+              round_started_at_utc: updated.started_at_utc,
+              updated_at: nowUtcIso(),
+              is_dirty: true,
+            });
+          }
+        }
+      }
+
+      return updated;
+    },
+  );
 }
 
 export async function softDeleteStudySession(id: string): Promise<StudySession | undefined> {
@@ -574,10 +625,17 @@ export async function resetActiveTimer(workMinutes = 50): Promise<ActiveTimer> {
 export type StudyCycleInput = Pick<
   StudyCycle,
   'exam_id' | 'name' | 'mode' | 'deficit_window_days' | 'is_active'
->;
+> & {
+  round_started_at_utc?: string;
+};
 
 export async function createStudyCycle(input: StudyCycleInput): Promise<StudyCycle> {
   const ts = nowUtcIso();
+  const validCustomStart =
+    input.round_started_at_utc && !Number.isNaN(Date.parse(input.round_started_at_utc))
+      ? new Date(Date.parse(input.round_started_at_utc)).toISOString()
+      : getStartOfLocalDayIsoUtc();
+
   const created: StudyCycle = {
     id: createUuid(),
     exam_id: input.exam_id || null,
@@ -585,7 +643,7 @@ export async function createStudyCycle(input: StudyCycleInput): Promise<StudyCyc
     mode: input.mode,
     deficit_window_days: sanitizeNonNegInt(input.deficit_window_days, 14),
     current_round: 1,
-    round_started_at_utc: ts,
+    round_started_at_utc: validCustomStart,
     is_active: input.is_active,
     updated_at: ts,
     deleted_at: null,
@@ -646,6 +704,12 @@ export async function updateStudyCycle(
       }
     }
 
+    const nextRoundStart =
+      patch.round_started_at_utc !== undefined &&
+      !Number.isNaN(Date.parse(patch.round_started_at_utc))
+        ? new Date(Date.parse(patch.round_started_at_utc)).toISOString()
+        : existing.round_started_at_utc;
+
     const updated: StudyCycle = {
       ...existing,
       ...patch,
@@ -654,6 +718,7 @@ export async function updateStudyCycle(
         patch.deficit_window_days !== undefined
           ? sanitizeNonNegInt(patch.deficit_window_days, existing.deficit_window_days)
           : existing.deficit_window_days,
+      round_started_at_utc: nextRoundStart,
       updated_at: ts,
       is_dirty: true,
     };

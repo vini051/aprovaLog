@@ -46,6 +46,53 @@ export function parseLocalDateTimeInput(raw: string): Date | null {
 }
 
 /**
+ * Returns ISO-8601 UTC string representing local midnight (`00:00:00.000`) of `referenceDate`.
+ */
+export function getStartOfLocalDayIsoUtc(referenceDate: Date = new Date()): string {
+  const localMidnight = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate(),
+    0,
+    0,
+    0,
+    0,
+  );
+  return localMidnight.toISOString();
+}
+
+/**
+ * Converts an ISO-8601 UTC string to a `YYYY-MM-DDTHH:mm` value in the user's local timezone
+ * for `<input type="datetime-local">`.
+ */
+export function toLocalDateTimeInputValue(isoUtc: string): string {
+  const dt = new Date(isoUtc);
+  if (Number.isNaN(dt.getTime())) {
+    return toLocalDateTimeInputValue(new Date().toISOString());
+  }
+  const yyyy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const min = String(dt.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+}
+
+/**
+ * Formats an ISO-8601 UTC timestamp in local time as `DD/MM/AAAA HH:mm` (pt-BR).
+ */
+export function formatLocalDateTimeBr(isoUtc: string): string {
+  const dt = new Date(isoUtc);
+  if (Number.isNaN(dt.getTime())) return isoUtc;
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const yyyy = dt.getFullYear();
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const min = String(dt.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+}
+
+/**
  * Calculates consecutive study days (streak) using valid sessions (`deleted_at === null`).
  * If no session was logged today yet, checks whether yesterday keeps the streak alive.
  */

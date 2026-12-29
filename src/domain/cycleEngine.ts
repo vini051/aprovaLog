@@ -17,7 +17,24 @@ export interface EvaluatedCycleItem {
   remainingMinutes: number;
   progressPct: number;
 
-  // Deficit mode fields
+  // Deficit mode fields (per-subject consolidated when subject repeats)
+  targetPct: number;
+  windowStudiedMinutes: number;
+  actualPct: number;
+  deficitPct: number; // positive = behind target, negative = ahead of target
+}
+
+export interface EvaluatedDeficitSubject {
+  subjectId: string;
+  subject: Subject | null;
+  subjectName: string;
+  subjectShortName: string;
+  subjectColorHex: string;
+  blockCount: number;
+  itemIds: string[];
+  primaryItem: CycleItem;
+  firstSortOrder: number;
+  totalTargetMinutes: number;
   targetPct: number;
   windowStudiedMinutes: number;
   actualPct: number;
@@ -27,12 +44,14 @@ export interface EvaluatedCycleItem {
 export interface EvaluatedStudyCycle {
   cycle: StudyCycle;
   items: EvaluatedCycleItem[];
+  deficitSubjects: EvaluatedDeficitSubject[];
   totalTargetMinutes: number;
   totalRoundStudiedCappedMinutes: number;
   roundOverallProgressPct: number;
   isRoundCompleted: boolean;
   totalWindowStudiedMinutes: number;
   suggestedNext: EvaluatedCycleItem | null;
+  suggestedDeficitSubject: EvaluatedDeficitSubject | null;
   suggestedReason: string | null;
 }
 
@@ -50,7 +69,9 @@ function formatMinutesPt(minutes: number): string {
 /**
  * Pure study cycle evaluator supporting both:
  * - `'rounds'` mode: derives progress from valid sessions since `round_started_at_utc`
- * - `'deficit'` mode: compares target percentage (`target_minutes / total_target`) against actual share in window
+ *   using FIFO cascade across repeated blocks of the same `subject_id`.
+ * - `'deficit'` mode: consolidates repeated blocks by `subject_id` (summing `target_minutes`)
+ *   and compares target percentage (`sum_target / total_target`) against actual share in window.
  */
 export function evaluateStudyCycle(
   cycle: StudyCycle,
@@ -133,20 +154,85 @@ export function evaluateStudyCycle(
     0,
   );
 
-  // If the same subject appears multiple times in a cycle, distribute studied minutes sequentially across blocks in rounds mode
+  // Pre-aggregate repeated blocks per subject for Deficit mode
+  const deficitAccMap = new Map<
+    string,
+    {
+      subjectId: string;
+      primaryItem: CycleItem;
+      firstSortOrder: number;
+      itemIds: string[];
+      totalTargetMinutes: number;
+    }
+  >();
+  const lastBlockIdBySubject = new Map<string, string>();
+
+  for (const item of activeItems) {
+    lastBlockIdBySubject.set(item.subject_id, item.id);
+    const target = sanitizeTarget(item.target_minutes);
+    const existing = deficitAccMap.get(item.subject_id);
+    if (existing) {
+      existing.itemIds.push(item.id);
+      existing.totalTargetMinutes += target;
+    } else {
+      deficitAccMap.set(item.subject_id, {
+        subjectId: item.subject_id,
+        primaryItem: item,
+        firstSortOrder: item.sort_order,
+        itemIds: [item.id],
+        totalTargetMinutes: target,
+      });
+    }
+  }
+
+  const deficitSubjects: EvaluatedDeficitSubject[] = Array.from(deficitAccMap.values()).map(
+    (acc) => {
+      const subj = subjectMap.get(acc.subjectId) ?? null;
+      const targetPct =
+        totalTargetMinutes > 0 ? (acc.totalTargetMinutes / totalTargetMinutes) * 100 : 0;
+      const windowStudiedMinutes = windowMinutesBySubject.get(acc.subjectId) ?? 0;
+      const actualPct =
+        totalWindowStudiedMinutes > 0
+          ? (windowStudiedMinutes / totalWindowStudiedMinutes) * 100
+          : 0;
+      const deficitPct = targetPct - actualPct;
+
+      return {
+        subjectId: acc.subjectId,
+        subject: subj,
+        subjectName: subj?.name ?? 'Disciplina removida',
+        subjectShortName: subj?.short_name ?? '—',
+        subjectColorHex: subj?.color_hex ?? '#64748b',
+        blockCount: acc.itemIds.length,
+        itemIds: acc.itemIds,
+        primaryItem: acc.primaryItem,
+        firstSortOrder: acc.firstSortOrder,
+        totalTargetMinutes: acc.totalTargetMinutes,
+        targetPct,
+        windowStudiedMinutes,
+        actualPct,
+        deficitPct,
+      };
+    },
+  );
+
+  const deficitBySubjectId = new Map<string, EvaluatedDeficitSubject>(
+    deficitSubjects.map((ds) => [ds.subjectId, ds]),
+  );
+
+  // Rounds mode: FIFO cascade following sort_order across blocks of the same subject_id
   const remainingBudgetBySubject = new Map<string, number>(roundMinutesBySubject);
 
   const evaluatedItems: EvaluatedCycleItem[] = activeItems.map((item) => {
     const subj = subjectMap.get(item.subject_id) ?? null;
     const target = sanitizeTarget(item.target_minutes);
-
-    // Rounds mode calculation
     const availableForSubject = remainingBudgetBySubject.get(item.subject_id) ?? 0;
-    const duplicateCount = activeItems.filter((i) => i.subject_id === item.subject_id).length;
+    const isLastBlock = lastBlockIdBySubject.get(item.subject_id) === item.id;
 
     let roundStudiedMinutes: number;
-    if (duplicateCount === 1) {
+    if (isLastBlock) {
       roundStudiedMinutes = availableForSubject;
+      remainingBudgetBySubject.set(item.subject_id, 0);
     } else {
       const allocated = Math.min(target, availableForSubject);
       remainingBudgetBySubject.set(item.subject_id, Math.max(0, availableForSubject - allocated));
@@ -156,14 +242,8 @@ export function evaluateStudyCycle(
     const remainingMinutes = Math.max(0, target - roundStudiedMinutes);
     const progressPct = target > 0 ? Math.min(100, (roundStudiedMinutes / target) * 100) : 0;
 
-    // Deficit mode calculation
-    const targetPct = totalTargetMinutes > 0 ? (target / totalTargetMinutes) * 100 : 0;
-    const windowStudiedMinutes = windowMinutesBySubject.get(item.subject_id) ?? 0;
-    const actualPct =
-      totalWindowStudiedMinutes > 0
-        ? (windowStudiedMinutes / totalWindowStudiedMinutes) * 100
-        : 0;
-    const deficitPct = targetPct - actualPct;
+    // Mirror consolidated deficit values for consistency when accessed via item row
+    const consolidated = deficitBySubjectId.get(item.subject_id);
 
     return {
       item,
@@ -174,10 +254,10 @@ export function evaluateStudyCycle(
       roundStudiedMinutes,
       remainingMinutes,
       progressPct,
-      targetPct,
-      windowStudiedMinutes,
-      actualPct,
-      deficitPct,
+      targetPct: consolidated?.targetPct ?? 0,
+      windowStudiedMinutes: consolidated?.windowStudiedMinutes ?? 0,
+      actualPct: consolidated?.actualPct ?? 0,
+      deficitPct: consolidated?.deficitPct ?? 0,
     };
   });
 
@@ -196,6 +276,7 @@ export function evaluateStudyCycle(
     evaluatedItems.every((row) => row.remainingMinutes <= EPSILON);
 
   let suggestedNext: EvaluatedCycleItem | null = null;
+  let suggestedDeficitSubject: EvaluatedDeficitSubject | null = null;
   let suggestedReason: string | null = null;
 
   if (evaluatedItems.length > 0 && totalTargetMinutes > 0) {
@@ -206,19 +287,22 @@ export function evaluateStudyCycle(
         suggestedReason = `Faltam ${formatMinutesPt(suggestedNext.remainingMinutes)} na Rodada ${cycle.current_round}`;
       }
     } else {
-      const sortedByDeficit = [...evaluatedItems].sort((a, b) => {
+      const sortedByDeficit = [...deficitSubjects].sort((a, b) => {
         const diff = b.deficitPct - a.deficitPct;
         if (Math.abs(diff) > EPSILON) return diff;
-        return a.item.sort_order - b.item.sort_order || a.item.id.localeCompare(b.item.id);
+        return a.firstSortOrder - b.firstSortOrder || a.primaryItem.id.localeCompare(b.primaryItem.id);
       });
-      suggestedNext = sortedByDeficit[0] ?? null;
-      if (suggestedNext) {
+      const winner = sortedByDeficit[0] ?? null;
+      suggestedDeficitSubject = winner;
+      if (winner) {
+        suggestedNext =
+          evaluatedItems.find((row) => row.item.id === winner.primaryItem.id) ?? null;
         const windowLabel =
           windowDays > 0 ? `nos últimos ${windowDays} dias` : 'em todo o histórico';
-        const formattedDeficit = Math.abs(suggestedNext.deficitPct).toFixed(1).replace('.', ',');
+        const formattedDeficit = Math.abs(winner.deficitPct).toFixed(1).replace('.', ',');
         suggestedReason =
-          suggestedNext.deficitPct >= 0
-            ? `Déficit de -${formattedDeficit}% ${windowLabel} (Meta ${suggestedNext.targetPct.toFixed(1).replace('.', ',')}% vs. Real ${suggestedNext.actualPct.toFixed(1).replace('.', ',')}%)`
+          winner.deficitPct >= 0
+            ? `Déficit de -${formattedDeficit}% ${windowLabel} (Meta ${winner.targetPct.toFixed(1).replace('.', ',')}% vs. Real ${winner.actualPct.toFixed(1).replace('.', ',')}%)`
             : `Menor superávit (+${formattedDeficit}%) ${windowLabel}`;
       }
     }
@@ -227,12 +311,14 @@ export function evaluateStudyCycle(
   return {
     cycle,
     items: evaluatedItems,
+    deficitSubjects,
     totalTargetMinutes,
     totalRoundStudiedCappedMinutes,
     roundOverallProgressPct,
     isRoundCompleted,
     totalWindowStudiedMinutes,
     suggestedNext,
+    suggestedDeficitSubject,
     suggestedReason,
   };
 }

@@ -743,10 +743,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }) => {
       setSessionModalDraft({
         mode: 'create_manual',
-        initialExamId:
-          defaults?.examId !== undefined ? defaults.examId : activeTimer.exam_id,
-        initialSubjectId:
-          defaults?.subjectId !== undefined ? defaults.subjectId : activeTimer.subject_id,
+        initialExamId: defaults?.examId,
+        initialSubjectId: defaults?.subjectId,
         initialTopicIds: defaults?.topicIds ?? [],
         initialStudyType: defaults?.studyType ?? 'theory_pdf',
         initialStartedAtUtc: new Date().toISOString(),
@@ -754,7 +752,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         targetReviewId: defaults?.targetReviewId ?? null,
       });
     },
-    [activeTimer.exam_id, activeTimer.subject_id],
+    [],
   );
 
   const openEditSessionModal = useCallback((session: StudySession) => {

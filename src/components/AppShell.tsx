@@ -285,7 +285,7 @@ export function AppShell({
         </header>
 
         {/* Main Workspace */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:py-7 lg:pb-10">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:py-7 lg:pb-10">
           {children}
         </main>
       </div>

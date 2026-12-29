@@ -12,6 +12,7 @@ export const STORAGE_KEYS = {
   theme: `${STORAGE_NAMESPACE}theme`,
   autoSyncEnabled: `${STORAGE_NAMESPACE}auto_sync_enabled`,
   lastAutoSync: `${STORAGE_NAMESPACE}last_auto_sync`,
+  lastExamId: `${STORAGE_NAMESPACE}last_exam_id`,
 } as const;
 
 export const LEGACY_STORAGE_KEYS = {
@@ -117,4 +118,17 @@ export function loadLastAutoSyncAt(storageOverride?: Storage): string | null {
 
 export function saveLastAutoSyncAt(isoUtc: string, storageOverride?: Storage): void {
   writeNamespacedItem(STORAGE_KEYS.lastAutoSync, isoUtc, storageOverride);
+}
+
+export function loadLastExamId(storageOverride?: Storage): string | null {
+  const raw = readNamespacedItem(STORAGE_KEYS.lastExamId, storageOverride);
+  return raw && raw.trim().length > 0 ? raw.trim() : null;
+}
+
+export function saveLastExamId(examId: string | null, storageOverride?: Storage): void {
+  if (examId && examId.trim().length > 0) {
+    writeNamespacedItem(STORAGE_KEYS.lastExamId, examId.trim(), storageOverride);
+  } else {
+    removeNamespacedItem(STORAGE_KEYS.lastExamId, storageOverride);
+  }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarClock, Check, Layers, ListTree, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, Layers, ListTree, X } from 'lucide-react';
 import { db } from '../db/db';
 import {
   applySessionReviewActions,
@@ -13,7 +13,18 @@ import {
   calculateNextReview,
   extractTopicAccuracyFromSession,
 } from '../domain/reviewEngine';
-import { parseLocalDateTimeInput, toLocalDateKey } from '../domain/streak';
+import {
+  detectSessionBeforeActiveRound,
+  resolveDefaultManualSessionExamId,
+  resolveDefaultManualSessionSubjectId,
+} from '../domain/sessionDefaults';
+import {
+  formatLocalDateTimeBr,
+  parseLocalDateTimeInput,
+  toLocalDateKey,
+  toLocalDateTimeInputValue,
+} from '../domain/streak';
+import { loadLastExamId, saveLastExamId } from '../services/localStore';
 import {
   STUDY_TYPE_LABELS,
   type QuestionsMode,
@@ -24,19 +35,6 @@ import {
 import { useAppContext, type SessionModalDraft } from './AppContext';
 import { ModalBackdrop } from './ModalBackdrop';
 import { TopicTreeSelector } from './TopicTreeSelector';
-
-function toLocalDateTimeInputValue(isoUtc: string): string {
-  const dt = new Date(isoUtc);
-  if (Number.isNaN(dt.getTime())) {
-    return toLocalDateTimeInputValue(new Date().toISOString());
-  }
-  const yyyy = dt.getFullYear();
-  const mm = String(dt.getMonth() + 1).padStart(2, '0');
-  const dd = String(dt.getDate()).padStart(2, '0');
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const min = String(dt.getMinutes()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
-}
 
 function secondsToHhMm(totalSeconds: number): { hours: string; minutes: string } {
   const safe = Math.max(0, Math.round(totalSeconds / 60));
@@ -71,12 +69,10 @@ export function SessionFormModal() {
     pushToast,
   } = useAppContext();
 
-  const exams =
-    useLiveQuery(
-      () => db.exams.filter((e) => e.deleted_at === null).toArray(),
-      [],
-      [],
-    ) ?? [];
+  const examsRaw = useLiveQuery(
+    () => db.exams.filter((e) => e.deleted_at === null).toArray(),
+    [],
+  );
   const subjects =
     useLiveQuery(
       () => db.subjects.filter((s) => s.deleted_at === null && !s.is_archived).toArray(),
@@ -104,6 +100,25 @@ export function SessionFormModal() {
       [],
       [],
     ) ?? [];
+  const allSessionsRaw = useLiveQuery(
+    () => db.study_sessions.filter((s) => s.deleted_at === null).toArray(),
+    [],
+  );
+  const studyCycles =
+    useLiveQuery(
+      () => db.study_cycles.filter((c) => c.deleted_at === null).toArray(),
+      [],
+      [],
+    ) ?? [];
+  const cycleItems =
+    useLiveQuery(
+      () => db.cycle_items.filter((i) => i.deleted_at === null).toArray(),
+      [],
+      [],
+    ) ?? [];
+
+  const exams = useMemo(() => examsRaw ?? [], [examsRaw]);
+  const allSessions = useMemo(() => allSessionsRaw ?? [], [allSessionsRaw]);
 
   const [examId, setExamId] = useState<string>('');
   const [subjectId, setSubjectId] = useState<string>('');
@@ -126,23 +141,26 @@ export function SessionFormModal() {
   const [scheduleNewReviews, setScheduleNewReviews] = useState<boolean>(
     settings.auto_schedule_reviews,
   );
+  // Optional cycle round cutoff rewind for retroactive sessions
+  const [rewindActiveCycleRound, setRewindActiveCycleRound] = useState<boolean>(false);
   const [saving, setSaving] = useState(false);
 
   const hydratedDraftRef = useRef<SessionModalDraft | null>(null);
-  const userTouchedSubjectRef = useRef<boolean>(false);
+  const userTouchedExamRef = useRef<boolean>(false);
 
   // Hydrate modal form strictly once per opened draft (prevents background sync from wiping user input)
   useEffect(() => {
     if (!sessionModalDraft) {
       hydratedDraftRef.current = null;
-      userTouchedSubjectRef.current = false;
+      userTouchedExamRef.current = false;
       return;
     }
     if (hydratedDraftRef.current === sessionModalDraft) {
       return;
     }
     hydratedDraftRef.current = sessionModalDraft;
-    userTouchedSubjectRef.current = false;
+    userTouchedExamRef.current = false;
+    setRewindActiveCycleRound(false);
 
     if (sessionModalDraft.mode === 'edit' && sessionModalDraft.editingSession) {
       const s = sessionModalDraft.editingSession;
@@ -177,14 +195,15 @@ export function SessionFormModal() {
       return;
     }
 
-    const defaultExam =
-      sessionModalDraft.initialExamId ??
-      exams.find((e) => e.is_active)?.id ??
-      '';
-    const defaultSubject =
-      sessionModalDraft.initialSubjectId ??
-      subjects[0]?.id ??
-      '';
+    const defaultExam = resolveDefaultManualSessionExamId({
+      explicitExamId: sessionModalDraft.initialExamId,
+      sessions: allSessions,
+      exams,
+      savedLastExamId: loadLastExamId(),
+    });
+    const defaultSubject = resolveDefaultManualSessionSubjectId(
+      sessionModalDraft.initialSubjectId,
+    );
     const initTopics = sessionModalDraft.initialTopicIds ?? [];
     const initType = sessionModalDraft.initialStudyType ?? 'theory_pdf';
 
@@ -211,20 +230,31 @@ export function SessionFormModal() {
       initType === 'review' || Boolean(sessionModalDraft.targetReviewId),
     );
     setScheduleNewReviews(settings.auto_schedule_reviews);
-  }, [sessionModalDraft, exams, subjects, settings.auto_schedule_reviews]);
+  }, [sessionModalDraft, exams, allSessions, settings.auto_schedule_reviews]);
 
-  // Fill initial subject lazily if IndexedDB liveQuery resolves right after modal opens
+  // Lazily fill default exam ONLY if liveQueries resolve right after opening and user hasn't touched Exam yet
   useEffect(() => {
     if (
-      sessionModalDraft &&
-      sessionModalDraft.mode !== 'edit' &&
-      !subjectId &&
-      !userTouchedSubjectRef.current &&
-      subjects.length > 0
+      !sessionModalDraft ||
+      sessionModalDraft.mode === 'edit' ||
+      sessionModalDraft.initialExamId !== undefined ||
+      userTouchedExamRef.current ||
+      examId !== '' ||
+      examsRaw === undefined ||
+      allSessionsRaw === undefined
     ) {
-      setSubjectId(sessionModalDraft.initialSubjectId ?? subjects[0].id);
+      return;
     }
-  }, [sessionModalDraft, subjectId, subjects]);
+    const resolved = resolveDefaultManualSessionExamId({
+      explicitExamId: undefined,
+      sessions: allSessions,
+      exams,
+      savedLastExamId: loadLastExamId(),
+    });
+    if (resolved) {
+      setExamId(resolved);
+    }
+  }, [sessionModalDraft, examId, examsRaw, allSessionsRaw, exams, allSessions]);
 
   // Auto-enable pending review completion when user switches studyType to 'review'
   useEffect(() => {
@@ -232,6 +262,24 @@ export function SessionFormModal() {
       setCompletePendingReview(true);
     }
   }, [studyType, sessionModalDraft]);
+
+  // Detect whether selected session date/time predates the active cycle's current round cutoff
+  const sessionStartedIsoPreview = useMemo(() => {
+    const dt = parseLocalDateTimeInput(startedLocal);
+    return dt ? dt.toISOString() : null;
+  }, [startedLocal]);
+
+  const retroactiveRoundConflict = useMemo(
+    () =>
+      detectSessionBeforeActiveRound({
+        cycles: studyCycles,
+        cycleItems,
+        subjectId,
+        examId: examId || null,
+        sessionStartedAtUtc: sessionStartedIsoPreview,
+      }),
+    [studyCycles, cycleItems, subjectId, examId, sessionStartedIsoPreview],
+  );
 
   const subjectTopics = useMemo(
     () => allTopics.filter((t) => t.subject_id === subjectId),
@@ -371,7 +419,6 @@ export function SessionFormModal() {
   if (!sessionModalDraft) return null;
 
   const handleSubjectChange = (nextSubjectId: string) => {
-    userTouchedSubjectRef.current = true;
     setSubjectId(nextSubjectId);
     setSelectedTopicIds([]);
     setTopicQuestions({});
@@ -486,13 +533,25 @@ export function SessionFormModal() {
       aggregate_questions_blank: effectiveQuestionsMode === 'aggregate' ? aggBlank : 0,
     };
 
+    const rewindCycleId =
+      retroactiveRoundConflict && rewindActiveCycleRound
+        ? retroactiveRoundConflict.cycle.id
+        : null;
+
     setSaving(true);
     try {
       if (sessionModalDraft.mode === 'edit' && sessionModalDraft.editingSession) {
-        await updateStudySession(sessionModalDraft.editingSession.id, payload);
-        pushToast({ tone: 'success', message: 'Sessão atualizada com sucesso.' });
+        await updateStudySession(sessionModalDraft.editingSession.id, payload, { rewindCycleId });
+        saveLastExamId(payload.exam_id);
+        pushToast({
+          tone: 'success',
+          message: rewindCycleId
+            ? `Sessão atualizada e início da Rodada ${retroactiveRoundConflict?.cycle.current_round} recuado.`
+            : 'Sessão atualizada com sucesso.',
+        });
       } else {
-        const createdSession = await createStudySession(payload);
+        const createdSession = await createStudySession(payload, { rewindCycleId });
+        saveLastExamId(payload.exam_id);
 
         const completeIds = completePendingReview
           ? reviewPreview.withPending.map((item) => item.topicId)
@@ -521,10 +580,13 @@ export function SessionFormModal() {
                   : `${revRes.scheduledCount} revisão agendada`
               }`
             : '';
+        const rewindSuffix = rewindCycleId
+          ? ` • Início da Rodada ${retroactiveRoundConflict?.cycle.current_round} recuado`
+          : '';
 
         pushToast({
           tone: 'success',
-          message: `Sessão de estudo registrada!${reviewSuffix}`,
+          message: `Sessão de estudo registrada!${reviewSuffix}${rewindSuffix}`,
         });
       }
       closeSessionModal();
@@ -648,7 +710,10 @@ export function SessionFormModal() {
               <select
                 id="session-exam"
                 value={examId}
-                onChange={(e) => setExamId(e.target.value)}
+                onChange={(e) => {
+                  userTouchedExamRef.current = true;
+                  setExamId(e.target.value);
+                }}
                 className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Sem edital específico</option>
@@ -690,6 +755,40 @@ export function SessionFormModal() {
             </div>
           </div>
 
+          {/* Preventive Alert: Retroactive session date precedes active cycle's round cutoff */}
+          {retroactiveRoundConflict && (
+            <div
+              id="session-retroactive-round-alert"
+              className="rounded-xl border border-amber-300/80 bg-amber-50/80 p-3.5 text-xs text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-200"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div className="space-y-2">
+                  <p className="leading-relaxed">
+                    Esta data é anterior ao início da{' '}
+                    <strong>Rodada {retroactiveRoundConflict.cycle.current_round}</strong> (
+                    <span className="font-mono-tabular">
+                      {formatLocalDateTimeBr(retroactiveRoundConflict.cycle.round_started_at_utc)}
+                    </span>
+                    ) e não abaterá minutos da rodada atual.
+                  </p>
+                  <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-amber-950 dark:text-amber-100">
+                    <input
+                      id="session-rewind-cycle-round"
+                      type="checkbox"
+                      checked={rewindActiveCycleRound}
+                      onChange={(e) => setRewindActiveCycleRound(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-amber-600 dark:accent-amber-400"
+                    />
+                    <span>
+                      Recuar início da Rodada {retroactiveRoundConflict.cycle.current_round} para incluir esta sessão
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Row 3: Study Type chips */}
           <div>
             <span className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400">
@@ -717,14 +816,16 @@ export function SessionFormModal() {
           </div>
 
           {/* Row 4: Topics selector */}
-          {subjectId && (
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-600 dark:text-zinc-400">
-                  Assuntos Estudados ({selectedTopicIds.length} selecionado
-                  {selectedTopicIds.length === 1 ? '' : 's'})
-                </span>
-              </div>
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-600 dark:text-zinc-400">
+                Assuntos Estudados
+                {subjectId
+                  ? ` (${selectedTopicIds.length} selecionado${selectedTopicIds.length === 1 ? '' : 's'})`
+                  : ''}
+              </span>
+            </div>
+            {subjectId ? (
               <TopicTreeSelector
                 topics={subjectTopics}
                 examTopics={examTopicsForExam}
@@ -732,8 +833,12 @@ export function SessionFormModal() {
                 onChange={handleTopicsChange}
                 maxHeightClass="max-h-44"
               />
-            </div>
-          )}
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3.5 py-4 text-center text-xs text-slate-500 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-500">
+                Selecione uma disciplina para escolher os assuntos
+              </div>
+            )}
+          </div>
 
           {/* Row 5: Frictionless Questions Flow */}
           <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/40 p-4">
@@ -1025,23 +1130,28 @@ export function SessionFormModal() {
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 dark:border-zinc-800 pt-4">
-            <button
-              type="button"
-              onClick={closeSessionModal}
-              className="rounded-xl border border-slate-200 dark:border-zinc-800 px-4 py-2 text-sm font-medium text-slate-700 dark:text-zinc-300 transition hover:bg-slate-100 dark:hover:bg-zinc-900"
-            >
-              Cancelar
-            </button>
-            <button
-              id="btn-save-session"
-              type="submit"
-              disabled={saving || !subjectId}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 dark:bg-emerald-500 px-5 py-2 text-sm font-semibold text-white dark:text-zinc-950 transition hover:bg-emerald-500 dark:hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Check className="h-4 w-4" />
-              {saving ? 'Salvando...' : 'Salvar Sessão'}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 dark:border-zinc-800 pt-4">
+            <span className="text-xs text-slate-500 dark:text-zinc-500">
+              {!subjectId ? 'Selecione uma disciplina para habilitar o salvamento.' : ''}
+            </span>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={closeSessionModal}
+                className="rounded-xl border border-slate-200 dark:border-zinc-800 px-4 py-2 text-sm font-medium text-slate-700 dark:text-zinc-300 transition hover:bg-slate-100 dark:hover:bg-zinc-900"
+              >
+                Cancelar
+              </button>
+              <button
+                id="btn-save-session"
+                type="submit"
+                disabled={saving || !subjectId}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 dark:bg-emerald-500 px-5 py-2 text-sm font-semibold text-white dark:text-zinc-950 transition hover:bg-emerald-500 dark:hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Check className="h-4 w-4" />
+                {saving ? 'Salvando...' : 'Salvar Sessão'}
+              </button>
+            </div>
           </div>
         </form>
       </div>
