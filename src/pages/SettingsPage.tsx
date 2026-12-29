@@ -110,7 +110,12 @@ const THEME_OPTIONS: Array<{
   },
 ];
 
-export function SettingsPage() {
+interface SettingsPageProps {
+  focusSection?: { section: 'github-sync'; nonce: number } | null;
+  onClearFocusSection?: () => void;
+}
+
+export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPageProps) {
   const {
     settings,
     themePreference,
@@ -126,6 +131,20 @@ export function SettingsPage() {
     refreshSyncMeta,
     pushToast,
   } = useAppContext();
+
+  useEffect(() => {
+    if (!focusSection || focusSection.section !== 'github-sync') return;
+    const rafId = requestAnimationFrame(() => {
+      const sectionEl = document.getElementById('settings-github-sync-section');
+      sectionEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const ownerInput = document.getElementById('gh-owner') as HTMLInputElement | null;
+      if (ownerInput && !ownerInput.value.trim()) {
+        ownerInput.focus({ preventScroll: true });
+      }
+      onClearFocusSection?.();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [focusSection, onClearFocusSection]);
 
   // Goals & Pomodoro form
   const [weeklyGoalHours, setWeeklyGoalHours] = useState<string>(
@@ -843,7 +862,10 @@ export function SettingsPage() {
       </section>
 
       {/* 3. GitHub Sync Configuration (NO <form>, NO type="password", protected PAT + 1-tap onboarding) */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none">
+      <section
+        id="settings-github-sync-section"
+        className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none"
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <GitBranch className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />

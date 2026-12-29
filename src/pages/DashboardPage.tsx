@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Bar,
@@ -13,15 +13,19 @@ import {
 import {
   ArrowRight,
   BarChart3,
+  BookOpen,
   CalendarDays,
   CalendarRange,
   CheckCircle2,
   Clock,
   Flame,
+  GitBranch,
   Grid2x2,
+  Play,
   PlusCircle,
   Target,
   TrendingUp,
+  Upload,
 } from 'lucide-react';
 import { db } from '../db/db';
 import {
@@ -36,6 +40,7 @@ import {
   formatHoursDecimal,
   formatPercent,
 } from '../domain/metrics';
+import { importLocalBackupJson } from '../services/backup';
 import type { ScoringView } from '../types/domain';
 import type { NavTab } from '../types/navigation';
 import { useAppContext } from '../components/AppContext';
@@ -45,6 +50,7 @@ import { TimelineTab } from '../components/TimelineTab';
 
 interface DashboardPageProps {
   onNavigate: (tab: NavTab) => void;
+  onOpenSyncSettings: () => void;
 }
 
 type DashboardSubTab = 'overview' | 'timeline' | 'heatmap' | 'evolution';
@@ -56,13 +62,15 @@ function accuracyColorClass(pct: number | null): string {
   return 'text-rose-600 dark:text-rose-400';
 }
 
-export function DashboardPage({ onNavigate }: DashboardPageProps) {
-  const { settings, openManualSessionModal } = useAppContext();
+export function DashboardPage({ onNavigate, onOpenSyncSettings }: DashboardPageProps) {
+  const { settings, openManualSessionModal, pushToast } = useAppContext();
 
   const [subTab, setSubTab] = useState<DashboardSubTab>('overview');
   const [selectedExamId, setSelectedExamId] = useState<string | 'all'>('all');
   const [scoringView, setScoringView] = useState<ScoringView>(settings.default_scoring_view);
   const [periodDays, setPeriodDays] = useState<DashboardPeriodDays>(14);
+  const [importingBackup, setImportingBackup] = useState(false);
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setScoringView(settings.default_scoring_view);
@@ -70,19 +78,58 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
 
   const exams =
     useLiveQuery(() => db.exams.filter((e) => e.deleted_at === null).toArray(), [], []) ?? [];
-  const subjects =
-    useLiveQuery(() => db.subjects.filter((s) => s.deleted_at === null).toArray(), [], []) ?? [];
+  const subjectsRaw = useLiveQuery(
+    () => db.subjects.filter((s) => s.deleted_at === null).toArray(),
+    [],
+  );
   const topics =
     useLiveQuery(() => db.topics.filter((t) => t.deleted_at === null).toArray(), [], []) ?? [];
   const examTopics =
     useLiveQuery(() => db.exam_topics.filter((et) => et.deleted_at === null).toArray(), [], []) ??
     [];
-  const allSessions =
-    useLiveQuery(
-      () => db.study_sessions.filter((s) => s.deleted_at === null).toArray(),
-      [],
-      [],
-    ) ?? [];
+  const sessionsRaw = useLiveQuery(
+    () => db.study_sessions.filter((s) => s.deleted_at === null).toArray(),
+    [],
+  );
+
+  const isOverviewHydrating = subjectsRaw === undefined || sessionsRaw === undefined;
+  const subjects = useMemo(() => subjectsRaw ?? [], [subjectsRaw]);
+  const allSessions = useMemo(() => sessionsRaw ?? [], [sessionsRaw]);
+
+  const activeSubjects = useMemo(
+    () => subjects.filter((s) => !s.is_archived),
+    [subjects],
+  );
+  const activeSessions = allSessions;
+
+  const isFreshStart =
+    !isOverviewHydrating && activeSubjects.length === 0 && activeSessions.length === 0;
+  const isReadyForFirstSession =
+    !isOverviewHydrating && activeSubjects.length > 0 && activeSessions.length === 0;
+
+  const handleImportBackupFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportingBackup(true);
+    try {
+      const text = await file.text();
+      const summary = await importLocalBackupJson(text, 'merge');
+      pushToast({
+        tone: 'success',
+        message: `Backup restaurado: ${summary.subjects} disciplina(s), ${summary.topics} assunto(s), ${summary.sessions} sessão(ões).`,
+      });
+    } catch (error) {
+      pushToast({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'Erro ao importar arquivo JSON.',
+      });
+    } finally {
+      setImportingBackup(false);
+      if (backupFileInputRef.current) {
+        backupFileInputRef.current.value = '';
+      }
+    }
+  };
 
   const effectiveExamId = useMemo(
     () =>
@@ -118,8 +165,6 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       : kpis.periodQuestions.netPercent;
 
   const weekGoalProgressClamped = Math.min(100, Math.max(0, kpis.weekGoalProgressPercent));
-
-  const hasAnyData = allSessions.length > 0 || subjects.length > 0;
 
   return (
     <div className="space-y-6">
@@ -254,44 +299,116 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         </button>
       </div>
 
-      {/* TAB 1: VISÃO GERAL (Phase 1 Intact) */}
-      {subTab === 'overview' && (
-        <>
-          {!hasAnyData && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900/50 dark:shadow-none">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
-                    Comece estruturando seu plano de estudos
-                  </h2>
-                  <p className="mt-1 max-w-xl text-sm text-slate-600 dark:text-zinc-400">
-                    Cadastre suas disciplinas ou importe um edital completo em massa, depois cronometre suas sessões ou registre estudos retroativos. Tudo fica salvo localmente no IndexedDB.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('taxonomy')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
-                  >
-                    Editais & Matérias
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openManualSessionModal()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                  >
-                    <PlusCircle className="h-3.5 w-3.5" />
-                    Lançar Sessão
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* KPI Cards */}
+      {/* TAB 1: VISÃO GERAL */}
+      {subTab === 'overview' &&
+        (isFreshStart ? (
+          /* Caso A — Fresh Start (0 disciplinas ativas e 0 sessões): oculta KPIs, gráfico e tabela vazios */
           <section
+            id="dashboard-fresh-start"
+            aria-label="Boas-vindas ao AprovaLog"
+            className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white px-6 py-10 text-center shadow-xs dark:border-zinc-800/90 dark:bg-zinc-900/50 dark:shadow-none sm:px-10 sm:py-12"
+          >
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400">
+              <BookOpen className="h-6 w-6" />
+            </div>
+
+            <h2 className="mt-4 text-xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50">
+              Comece a organizar seus estudos
+            </h2>
+            <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
+              Cadastre suas disciplinas ou importe um edital completo para acompanhar horas líquidas, rendimento em questões e revisões espaçadas. Tudo fica salvo automaticamente neste dispositivo, mesmo offline.
+            </p>
+
+            <input
+              ref={backupFileInputRef}
+              id="fresh-start-backup-file-input"
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => void handleImportBackupFile(e)}
+              className="hidden"
+            />
+
+            <div className="mt-6 flex flex-col items-center justify-center gap-2.5 sm:flex-row sm:flex-wrap">
+              <button
+                id="btn-fresh-start-taxonomy"
+                type="button"
+                onClick={() => onNavigate('taxonomy')}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-500 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 sm:w-auto"
+              >
+                Cadastrar Editais &amp; Matérias
+                <ArrowRight className="h-4 w-4" />
+              </button>
+
+              <button
+                id="btn-fresh-start-import-backup"
+                type="button"
+                disabled={importingBackup}
+                onClick={() => backupFileInputRef.current?.click()}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-medium text-slate-800 transition hover:bg-slate-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 sm:w-auto"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {importingBackup ? 'Importando...' : 'Importar Backup (.json)'}
+              </button>
+
+              <button
+                id="btn-fresh-start-github-sync"
+                type="button"
+                onClick={onOpenSyncSettings}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-100 sm:w-auto"
+              >
+                <GitBranch className="h-3.5 w-3.5" />
+                Conectar GitHub Sync
+              </button>
+            </div>
+
+            <p className="mx-auto mt-6 max-w-md border-t border-slate-100 pt-4 text-xs text-slate-500 dark:border-zinc-800/80 dark:text-zinc-500">
+              O uso básico funciona 100% sem conta e sem GitHub — você pode exportar ou restaurar backups manuais em <code className="font-mono-tabular">.json</code> quando quiser.
+            </p>
+          </section>
+        ) : (
+          <>
+            {/* Caso B — Estrutura criada, ainda sem sessões registradas */}
+            {isReadyForFirstSession && (
+              <section
+                id="dashboard-next-step"
+                aria-label="Próximo passo"
+                className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 dark:border-emerald-500/25 dark:bg-emerald-500/5 sm:p-5"
+              >
+                <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                      Suas matérias estão prontas — registre sua primeira sessão
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-400">
+                      Inicie o cronômetro para estudar agora ou lance uma sessão anterior manualmente.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      id="btn-next-step-timer"
+                      type="button"
+                      onClick={() => onNavigate('study')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      Iniciar Cronômetro
+                    </button>
+                    <button
+                      id="btn-next-step-manual"
+                      type="button"
+                      onClick={() => openManualSessionModal()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      <PlusCircle className="h-3.5 w-3.5" />
+                      + Lançar Sessão
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* KPI Cards */}
+            <section
             aria-label="Indicadores principais"
             className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-5"
           >
@@ -661,8 +778,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
               </div>
             )}
           </section>
-        </>
-      )}
+          </>
+        ))}
 
       {/* TAB 2: LINHA DO TEMPO (Jornada de Longo Prazo) */}
       {subTab === 'timeline' && (

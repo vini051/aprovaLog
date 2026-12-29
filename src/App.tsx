@@ -1,3 +1,4 @@
+import { useCallback, useState } from 'react';
 import { AppProvider } from './components/AppContext';
 import { AppShell } from './components/AppShell';
 import { SessionFormModal } from './components/SessionFormModal';
@@ -14,16 +15,40 @@ import { TaxonomyPage } from './pages/TaxonomyPage';
 
 function AppContent() {
   const [activeTab, navigate] = useHashRoute();
+  const [settingsFocusRequest, setSettingsFocusRequest] = useState<{
+    section: 'github-sync';
+    nonce: number;
+  } | null>(null);
+
+  const openSyncSettings = useCallback(() => {
+    setSettingsFocusRequest({ section: 'github-sync', nonce: Date.now() });
+    navigate('settings');
+  }, [navigate]);
+
+  const clearSettingsFocusRequest = useCallback(() => {
+    setSettingsFocusRequest(null);
+  }, []);
 
   return (
-    <AppShell activeTab={activeTab} onNavigate={navigate}>
-      {activeTab === 'dashboard' && <DashboardPage onNavigate={navigate} />}
+    <AppShell
+      activeTab={activeTab}
+      onNavigate={navigate}
+      onOpenSyncSettings={openSyncSettings}
+    >
+      {activeTab === 'dashboard' && (
+        <DashboardPage onNavigate={navigate} onOpenSyncSettings={openSyncSettings} />
+      )}
       {activeTab === 'cycle' && <StudyCyclePage onNavigate={navigate} />}
       {activeTab === 'study' && <StudyPage />}
       {activeTab === 'reviews' && <SpacedReviewsPage onNavigate={navigate} />}
       {activeTab === 'history' && <HistoryPage />}
       {activeTab === 'taxonomy' && <TaxonomyPage />}
-      {activeTab === 'settings' && <SettingsPage />}
+      {activeTab === 'settings' && (
+        <SettingsPage
+          focusSection={settingsFocusRequest}
+          onClearFocusSection={clearSettingsFocusRequest}
+        />
+      )}
 
       <SessionFormModal />
       <SyncLogModal />

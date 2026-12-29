@@ -6,8 +6,8 @@ import {
   Clock,
   Cloud,
   CloudOff,
+  HardDrive,
   History,
-  ListChecks,
   Monitor,
   Moon,
   RefreshCw,
@@ -17,6 +17,8 @@ import {
   Timer,
 } from 'lucide-react';
 import { formatClockMs } from '../domain/metrics';
+import { resolveSyncIndicatorState } from '../domain/syncIndicator';
+import { isGitHubConfigured } from '../services/githubSync';
 import type { ThemePreference } from '../services/theme';
 import { NAV_ITEMS, type NavTab } from '../types/navigation';
 import { useAppContext } from './AppContext';
@@ -46,15 +48,22 @@ function ThemeIcon({ preference, className }: { preference: ThemePreference; cla
 interface AppShellProps {
   activeTab: NavTab;
   onNavigate: (tab: NavTab) => void;
+  onOpenSyncSettings: () => void;
   children: ReactNode;
 }
 
-export function AppShell({ activeTab, onNavigate, children }: AppShellProps) {
+export function AppShell({
+  activeTab,
+  onNavigate,
+  onOpenSyncSettings,
+  children,
+}: AppShellProps) {
   const {
     themePreference,
     setThemePreference,
     cycleTheme,
     isOnline,
+    githubConfig,
     syncStatus,
     dirtyCount,
     dueReviewsBadge,
@@ -73,25 +82,13 @@ export function AppShell({ activeTab, onNavigate, children }: AppShellProps) {
 
   const totalDueReviews = dueReviewsBadge.overdue + dueReviewsBadge.today;
 
-  const syncDotClass = !isOnline
-    ? 'bg-slate-400 dark:bg-zinc-500'
-    : syncStatus === 'syncing'
-      ? 'bg-sky-500 dark:bg-sky-400 animate-pulse'
-      : syncStatus === 'error'
-        ? 'bg-rose-500 dark:bg-rose-400'
-        : dirtyCount > 0
-          ? 'bg-amber-500 dark:bg-amber-400'
-          : 'bg-emerald-500 dark:bg-emerald-400';
-
-  const syncLabel = !isOnline
-    ? 'Offline'
-    : syncStatus === 'syncing'
-      ? 'Sincronizando...'
-      : syncStatus === 'error'
-        ? 'Erro no sync'
-        : dirtyCount > 0
-          ? `${dirtyCount} pendente${dirtyCount === 1 ? '' : 's'}`
-          : 'Sincronizado';
+  const syncConfigured = isGitHubConfigured(githubConfig);
+  const syncIndicator = resolveSyncIndicatorState({
+    isConfigured: syncConfigured,
+    isOnline,
+    syncStatus,
+    dirtyCount,
+  });
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100">
@@ -164,8 +161,8 @@ export function AppShell({ activeTab, onNavigate, children }: AppShellProps) {
           })}
         </nav>
 
-        <div className="space-y-2 border-t border-slate-200 p-3 dark:border-zinc-800/80">
-          {/* Quick Theme Segmented Control (Desktop Sidebar) */}
+        {/* Single Desktop Theme Control in Sidebar Footer (Sync lives exclusively in Header) */}
+        <div className="border-t border-slate-200 p-3 dark:border-zinc-800/80">
           <div
             role="group"
             aria-label="Selecionar tema"
@@ -191,20 +188,6 @@ export function AppShell({ activeTab, onNavigate, children }: AppShellProps) {
               );
             })}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setSyncLogModalOpen(true)}
-            className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs transition hover:bg-slate-100 dark:border-zinc-800/80 dark:bg-zinc-900/50 dark:hover:bg-zinc-900"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className={`h-2 w-2 shrink-0 rounded-full ${syncDotClass}`} />
-              <span className="truncate font-medium text-slate-700 tabular-nums dark:text-zinc-300">
-                {syncLabel}
-              </span>
-            </div>
-            <ListChecks className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-zinc-500" />
-          </button>
         </div>
       </aside>
 
@@ -241,14 +224,14 @@ export function AppShell({ activeTab, onNavigate, children }: AppShellProps) {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Quick Theme Cycle Button (Desktop + Mobile Header) */}
+            {/* Compact Theme Cycle Button — Mobile/Tablet ONLY (Desktop uses Sidebar footer) */}
             <button
               id="btn-header-theme-toggle"
               type="button"
               onClick={cycleTheme}
               aria-label={`Tema atual: ${THEME_LABELS[themePreference]}. Clique para alternar`}
               title={`Tema: ${THEME_LABELS[themePreference]} (clique para alternar)`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100/80 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200/80 hover:text-slate-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100/80 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200/80 hover:text-slate-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-zinc-900 dark:hover:text-zinc-100 lg:hidden"
             >
               <ThemeIcon preference={themePreference} className="h-3.5 w-3.5" />
               <span className="hidden md:inline">{THEME_LABELS[themePreference]}</span>
@@ -259,30 +242,45 @@ export function AppShell({ activeTab, onNavigate, children }: AppShellProps) {
               type="button"
               onClick={() => setSyncLogModalOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100/80 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200/80 hover:text-slate-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
-              title="Abrir log de sincronização e backup"
+              title={syncIndicator.tooltip}
             >
-              {isOnline ? (
+              {!syncIndicator.isConfigured ? (
+                <HardDrive className="h-3.5 w-3.5 text-slate-500 dark:text-zinc-400" />
+              ) : isOnline ? (
                 <Cloud className="h-3.5 w-3.5 text-slate-500 dark:text-zinc-400" />
               ) : (
                 <CloudOff className="h-3.5 w-3.5 text-slate-400 dark:text-zinc-500" />
               )}
-              <span className={`h-2 w-2 rounded-full ${syncDotClass}`} />
-              <span className="hidden sm:inline tabular-nums">{syncLabel}</span>
+              <span className={`h-2 w-2 rounded-full ${syncIndicator.dotClass}`} />
+              <span className="hidden sm:inline tabular-nums">{syncIndicator.label}</span>
             </button>
 
-            <button
-              id="btn-sync-now"
-              type="button"
-              disabled={syncStatus === 'syncing' || !isOnline}
-              onClick={() => void triggerSync()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
-              />
-              <span className="hidden sm:inline">Sincronizar Agora</span>
-              <span className="sm:hidden">Sync</span>
-            </button>
+            {syncIndicator.isConfigured ? (
+              <button
+                id="btn-sync-now"
+                type="button"
+                disabled={syncStatus === 'syncing' || !isOnline}
+                onClick={() => void triggerSync()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                />
+                <span className="hidden sm:inline">{syncIndicator.actionLabel}</span>
+                <span className="sm:hidden">{syncIndicator.actionShortLabel}</span>
+              </button>
+            ) : (
+              <button
+                id="btn-configure-sync"
+                type="button"
+                onClick={onOpenSyncSettings}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{syncIndicator.actionLabel}</span>
+                <span className="sm:hidden">{syncIndicator.actionShortLabel}</span>
+              </button>
+            )}
           </div>
         </header>
 
