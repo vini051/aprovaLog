@@ -35,15 +35,23 @@ export function TemporalEvolutionTab({
   const [granularity, setGranularity] = useState<EvolutionGranularity>('weekly');
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
 
+  const effectiveSubjectFilter = useMemo(
+    () =>
+      subjectFilter !== 'all' && subjects.some((s) => s.id === subjectFilter)
+        ? subjectFilter
+        : 'all',
+    [subjectFilter, subjects],
+  );
+
   const series = useMemo(
     () =>
       computeTemporalEvolution(sessions, {
         granularity,
         examId: selectedExamId,
-        subjectId: subjectFilter,
+        subjectId: effectiveSubjectFilter,
         periodsCount: 12,
       }),
-    [sessions, granularity, selectedExamId, subjectFilter],
+    [sessions, granularity, selectedExamId, effectiveSubjectFilter],
   );
 
   const summary = useMemo(() => {
@@ -104,7 +112,7 @@ export function TemporalEvolutionTab({
           <select
             id="evolution-subject-filter"
             aria-label="Filtrar evolução por disciplina"
-            value={subjectFilter}
+            value={effectiveSubjectFilter}
             onChange={(e) => setSubjectFilter(e.target.value)}
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
           >

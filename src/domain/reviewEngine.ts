@@ -43,8 +43,9 @@ export function addDaysToDateKey(dateKey: string, days: number): string {
   if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
     return toLocalDateKey(new Date());
   }
+  const safeDays = Number.isFinite(days) ? Math.trunc(days) : 0;
   const [y, m, d] = parts;
-  const dt = new Date(y, m - 1, d + days);
+  const dt = new Date(y, m - 1, d + safeDays);
   return toLocalDateKey(dt);
 }
 
@@ -55,7 +56,14 @@ export function addDaysToDateKey(dateKey: string, days: number): string {
 export function diffDateKeysInDays(fromDateKey: string, toDateKey: string): number {
   const a = fromDateKey.split('-').map(Number);
   const b = toDateKey.split('-').map(Number);
-  if (a.length !== 3 || b.length !== 3) return 0;
+  if (
+    a.length !== 3 ||
+    b.length !== 3 ||
+    a.some((n) => Number.isNaN(n)) ||
+    b.some((n) => Number.isNaN(n))
+  ) {
+    return 0;
+  }
   const msA = Date.UTC(a[0], a[1] - 1, a[2]);
   const msB = Date.UTC(b[0], b[1] - 1, b[2]);
   return Math.round((msB - msA) / 86_400_000);

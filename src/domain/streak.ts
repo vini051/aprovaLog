@@ -18,6 +18,34 @@ export function addLocalDays(date: Date, deltaDays: number): Date {
 }
 
 /**
+ * Parses a `datetime-local` (`YYYY-MM-DDTHH:mm[:ss]`) or `YYYY-MM-DD` string strictly
+ * in the user's local timezone — never using `new Date('YYYY-MM-DD')` (UTC midnight).
+ */
+export function parseLocalDateTimeInput(raw: string): Date | null {
+  const trimmed = raw.trim();
+  const match = trimmed.match(
+    /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/,
+  );
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = match[4] !== undefined ? Number(match[4]) : 0;
+  const minute = match[5] !== undefined ? Number(match[5]) : 0;
+  const second = match[6] !== undefined ? Number(match[6]) : 0;
+  const dt = new Date(year, month - 1, day, hour, minute, second, 0);
+  if (
+    Number.isNaN(dt.getTime()) ||
+    dt.getFullYear() !== year ||
+    dt.getMonth() !== month - 1 ||
+    dt.getDate() !== day
+  ) {
+    return null;
+  }
+  return dt;
+}
+
+/**
  * Calculates consecutive study days (streak) using valid sessions (`deleted_at === null`).
  * If no session was logged today yet, checks whether yesterday keeps the streak alive.
  */

@@ -395,9 +395,32 @@ export type StudySessionInput = Omit<
   'id' | 'updated_at' | 'deleted_at' | 'is_dirty'
 >;
 
+function sanitizeNonNegInt(value: number, fallback = 0): number {
+  if (!Number.isFinite(value) || value < 0) return fallback;
+  return Math.floor(value);
+}
+
+function sanitizeCycleMinutes(value: number, fallback = 60): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(5, Math.round(value));
+}
+
 export async function createStudySession(input: StudySessionInput): Promise<StudySession> {
   const session: StudySession = {
     ...input,
+    duration_seconds: sanitizeNonNegInt(input.duration_seconds, 0),
+    pages_read: input.pages_read === null ? null : sanitizeNonNegInt(input.pages_read, 0),
+    topic_entries: input.topic_entries.map((te) => ({
+      ...te,
+      duration_seconds:
+        te.duration_seconds !== undefined ? sanitizeNonNegInt(te.duration_seconds, 0) : undefined,
+      questions_correct: sanitizeNonNegInt(te.questions_correct, 0),
+      questions_wrong: sanitizeNonNegInt(te.questions_wrong, 0),
+      questions_blank: sanitizeNonNegInt(te.questions_blank, 0),
+    })),
+    aggregate_questions_correct: sanitizeNonNegInt(input.aggregate_questions_correct, 0),
+    aggregate_questions_wrong: sanitizeNonNegInt(input.aggregate_questions_wrong, 0),
+    aggregate_questions_blank: sanitizeNonNegInt(input.aggregate_questions_blank, 0),
     id: createUuid(),
     updated_at: nowUtcIso(),
     deleted_at: null,
@@ -425,11 +448,16 @@ export async function updateStudySession(
     const oldMonth = monthKeyFromIso(existing.started_at_utc);
     const newMonth = monthKeyFromIso(nextStartedAt);
 
-    let nextUpdatedAt = nowUtcIso();
+    const existingMs = Date.parse(existing.updated_at);
+    const nowMs = Date.now();
+    let nextUpdatedAt = new Date(
+      Number.isFinite(existingMs) && existingMs >= nowMs ? existingMs + 1 : nowMs,
+    ).toISOString();
 
     if (oldMonth !== newMonth) {
-      const tombstoneTs = nextUpdatedAt;
-      nextUpdatedAt = new Date(Date.parse(tombstoneTs) + 1).toISOString();
+      const baseMs = Number.isFinite(existingMs) && existingMs >= nowMs ? existingMs + 1 : nowMs;
+      const tombstoneTs = new Date(baseMs).toISOString();
+      nextUpdatedAt = new Date(baseMs + 1).toISOString();
 
       await db.pending_tombstones.put({
         id: existing.id,
@@ -444,6 +472,28 @@ export async function updateStudySession(
     const updated: StudySession = {
       ...existing,
       ...patch,
+      duration_seconds:
+        patch.duration_seconds !== undefined
+          ? sanitizeNonNegInt(patch.duration_seconds, existing.duration_seconds)
+          : existing.duration_seconds,
+      pages_read:
+        patch.pages_read !== undefined
+          ? patch.pages_read === null
+            ? null
+            : sanitizeNonNegInt(patch.pages_read, 0)
+          : existing.pages_read,
+      aggregate_questions_correct:
+        patch.aggregate_questions_correct !== undefined
+          ? sanitizeNonNegInt(patch.aggregate_questions_correct, 0)
+          : existing.aggregate_questions_correct,
+      aggregate_questions_wrong:
+        patch.aggregate_questions_wrong !== undefined
+          ? sanitizeNonNegInt(patch.aggregate_questions_wrong, 0)
+          : existing.aggregate_questions_wrong,
+      aggregate_questions_blank:
+        patch.aggregate_questions_blank !== undefined
+          ? sanitizeNonNegInt(patch.aggregate_questions_blank, 0)
+          : existing.aggregate_questions_blank,
       started_at_utc: nextStartedAt,
       updated_at: nextUpdatedAt,
       is_dirty: true,
@@ -532,7 +582,7 @@ export async function createStudyCycle(input: StudyCycleInput): Promise<StudyCyc
     exam_id: input.exam_id || null,
     name: input.name.trim(),
     mode: input.mode,
-    deficit_window_days: Math.max(0, Math.floor(input.deficit_window_days)),
+    deficit_window_days: sanitizeNonNegInt(input.deficit_window_days, 14),
     current_round: 1,
     round_started_at_utc: ts,
     is_active: input.is_active,
@@ -601,7 +651,7 @@ export async function updateStudyCycle(
       name: patch.name !== undefined ? patch.name.trim() : existing.name,
       deficit_window_days:
         patch.deficit_window_days !== undefined
-          ? Math.max(0, Math.floor(patch.deficit_window_days))
+          ? sanitizeNonNegInt(patch.deficit_window_days, existing.deficit_window_days)
           : existing.deficit_window_days,
       updated_at: ts,
       is_dirty: true,
@@ -621,7 +671,7 @@ export async function advanceStudyCycleRound(id: string): Promise<StudyCycle | u
   const ts = nowUtcIso();
   const updated: StudyCycle = {
     ...existing,
-    current_round: Math.max(1, existing.current_round) + 1,
+    current_round: Math.max(1, sanitizeNonNegInt(existing.current_round, 1)) + 1,
     round_started_at_utc: ts,
     updated_at: ts,
     is_dirty: true,
@@ -694,7 +744,7 @@ export async function addCycleItem(input: {
     cycle_id: input.cycle_id,
     subject_id: input.subject_id,
     sort_order: sortOrder,
-    target_minutes: Math.max(5, Math.round(input.target_minutes)),
+    target_minutes: sanitizeCycleMinutes(input.target_minutes, 60),
     updated_at: nowUtcIso(),
     deleted_at: null,
     is_dirty: true,
@@ -714,7 +764,7 @@ export async function updateCycleItem(
     ...patch,
     target_minutes:
       patch.target_minutes !== undefined
-        ? Math.max(5, Math.round(patch.target_minutes))
+        ? sanitizeCycleMinutes(patch.target_minutes, existing.target_minutes)
         : existing.target_minutes,
     updated_at: nowUtcIso(),
     is_dirty: true,
@@ -892,7 +942,7 @@ export async function skipSpacedReview(
     };
     await db.spaced_reviews.put(skipped);
 
-    if (postponeDays && postponeDays > 0) {
+    if (postponeDays && Number.isFinite(postponeDays) && postponeDays > 0) {
       const otherPending = await db.spaced_reviews
         .where('topic_id')
         .equals(existing.topic_id)
@@ -954,9 +1004,10 @@ export async function applySessionReviewActions(input: {
   session: StudySession;
   completePendingTopicIds: readonly string[];
   scheduleNewTopicIds: readonly string[];
+  targetReviewId?: string | null;
   settings?: ResolvedAppSettings;
 }): Promise<{ completedCount: number; scheduledCount: number }> {
-  const { session, completePendingTopicIds, scheduleNewTopicIds } = input;
+  const { session, completePendingTopicIds, scheduleNewTopicIds, targetReviewId } = input;
   if (completePendingTopicIds.length === 0 && scheduleNewTopicIds.length === 0) {
     return { completedCount: 0, scheduledCount: 0 };
   }
@@ -978,12 +1029,16 @@ export async function applySessionReviewActions(input: {
     const ts = nowUtcIso();
 
     for (const topicId of completeSet) {
-      const pending = await db.spaced_reviews
+      const pendingList = await db.spaced_reviews
         .where('topic_id')
         .equals(topicId)
         .filter((r) => r.deleted_at === null && r.status === 'pending')
-        .first();
-      if (!pending) continue;
+        .toArray();
+      if (pendingList.length === 0) continue;
+
+      const primary =
+        (targetReviewId ? pendingList.find((r) => r.id === targetReviewId) : undefined) ??
+        pendingList[0];
 
       const { accuracyPct } = extractTopicAccuracyFromSession(
         session,
@@ -992,7 +1047,7 @@ export async function applySessionReviewActions(input: {
       );
 
       await db.spaced_reviews.put({
-        ...pending,
+        ...primary,
         status: 'completed',
         completed_session_id: session.id,
         completed_at_utc: ts,
@@ -1001,8 +1056,20 @@ export async function applySessionReviewActions(input: {
         is_dirty: true,
       });
 
+      // Anti-duplicity invariant: if duplicate pending reviews existed for this topic (e.g. from offline sync),
+      // soft-delete redundant extras so strictly 1 pending review exists after completion.
+      for (const extra of pendingList) {
+        if (extra.id === primary.id) continue;
+        await db.spaced_reviews.put({
+          ...extra,
+          deleted_at: ts,
+          updated_at: ts,
+          is_dirty: true,
+        });
+      }
+
       const nextPlan = calculateNextReview(
-        pending,
+        primary,
         sessionLocalDate,
         accuracyPct,
         resolvedSettings,

@@ -741,6 +741,7 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
 
                           <div className="flex items-center rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2 py-1">
                             <input
+                              key={`${row.item.id}-${row.item.target_minutes}`}
                               type="number"
                               inputMode="numeric"
                               min={5}
@@ -749,7 +750,11 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
                               defaultValue={row.item.target_minutes}
                               aria-label={`Meta em minutos de ${row.subjectName}`}
                               onBlur={(e) => {
-                                const val = Math.max(5, Math.min(600, Math.round(Number(e.target.value) || 60)));
+                                const parsed = Number(e.target.value);
+                                const val = Math.max(
+                                  5,
+                                  Math.min(600, Math.round(Number.isFinite(parsed) && parsed > 0 ? parsed : 60)),
+                                );
                                 if (val !== row.item.target_minutes) {
                                   void updateCycleItem(row.item.id, { target_minutes: val });
                                 }

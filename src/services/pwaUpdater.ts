@@ -70,13 +70,19 @@ export function initPwaUpdater(): void {
   const updateSW = registerSW({
     immediate: true,
     onNeedRefresh() {
-      void appSwGuard.onNeedRefresh(async () => {
-        await updateSW(true);
-      });
+      void appSwGuard
+        .onNeedRefresh(async () => {
+          await updateSW(true);
+        })
+        .catch(() => {
+          // Ignore transient SW reload errors; next navigation/check will retry
+        });
     },
   });
 }
 
 export function notifySwUpdaterTimerStatus(status: TimerStatus): void {
-  void appSwGuard.onTimerStatusChange(status);
+  void appSwGuard.onTimerStatusChange(status).catch(() => {
+    // Ignore transient SW reload errors
+  });
 }

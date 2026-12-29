@@ -9,6 +9,8 @@ export interface WakeLockController {
  */
 export function createWakeLockController(): WakeLockController {
   let sentinel: WakeLockSentinel | null = null;
+  let opVersion = 0;
+
   const isSupported =
     typeof navigator !== 'undefined' &&
     'wakeLock' in navigator &&
@@ -16,11 +18,24 @@ export function createWakeLockController(): WakeLockController {
 
   const acquire = async (): Promise<boolean> => {
     if (!isSupported) return false;
+    const myVersion = ++opVersion;
     try {
       if (sentinel && !sentinel.released) return true;
-      sentinel = await navigator.wakeLock.request('screen');
-      sentinel.addEventListener('release', () => {
-        sentinel = null;
+      const requested = await navigator.wakeLock.request('screen');
+      if (myVersion !== opVersion) {
+        // release() or a newer acquire() superseded this in-flight request
+        try {
+          if (!requested.released) await requested.release();
+        } catch {
+          // Ignore silent release failures
+        }
+        return false;
+      }
+      sentinel = requested;
+      requested.addEventListener('release', () => {
+        if (sentinel === requested) {
+          sentinel = null;
+        }
       });
       return true;
     } catch {
@@ -29,14 +44,15 @@ export function createWakeLockController(): WakeLockController {
   };
 
   const release = async (): Promise<void> => {
+    opVersion += 1;
+    const current = sentinel;
+    sentinel = null;
     try {
-      if (sentinel && !sentinel.released) {
-        await sentinel.release();
+      if (current && !current.released) {
+        await current.release();
       }
     } catch {
       // Ignore silent release failures
-    } finally {
-      sentinel = null;
     }
   };
 

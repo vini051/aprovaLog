@@ -36,7 +36,9 @@ export function buildTopicTree(
 
   for (const t of active) {
     const parentKey =
-      t.parent_topic_id && existingIds.has(t.parent_topic_id) ? t.parent_topic_id : null;
+      t.parent_topic_id && t.parent_topic_id !== t.id && existingIds.has(t.parent_topic_id)
+        ? t.parent_topic_id
+        : null;
     const list = byParent.get(parentKey) ?? [];
     list.push(t);
     byParent.set(parentKey, list);
@@ -47,16 +49,38 @@ export function buildTopicTree(
       (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, 'pt-BR'),
     );
 
-  const buildNodes = (parentId: string | null): TreeNode[] => {
-    const children = sortTopics(byParent.get(parentId) ?? []);
-    return children.map((topic) => ({
-      topic,
-      syllabusCode: codeByTopicId.get(topic.id) ?? null,
-      children: buildNodes(topic.id),
-    }));
+  const builtIds = new Set<string>();
+
+  const buildNodes = (parentId: string | null, pathVisited: Set<string>): TreeNode[] => {
+    const children = sortTopics(byParent.get(parentId) ?? []).filter(
+      (topic) => !pathVisited.has(topic.id),
+    );
+    return children.map((topic) => {
+      builtIds.add(topic.id);
+      const nextVisited = new Set(pathVisited);
+      nextVisited.add(topic.id);
+      return {
+        topic,
+        syllabusCode: codeByTopicId.get(topic.id) ?? null,
+        children: buildNodes(topic.id, nextVisited),
+      };
+    });
   };
 
-  return buildNodes(null);
+  const roots = buildNodes(null, new Set());
+  for (const topic of sortTopics(active)) {
+    if (!builtIds.has(topic.id)) {
+      builtIds.add(topic.id);
+      const nextVisited = new Set<string>([topic.id]);
+      roots.push({
+        topic,
+        syllabusCode: codeByTopicId.get(topic.id) ?? null,
+        children: buildNodes(topic.id, nextVisited),
+      });
+    }
+  }
+
+  return roots;
 }
 
 export function TopicTreeSelector({

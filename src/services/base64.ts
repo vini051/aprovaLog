@@ -13,27 +13,32 @@ export function bytesToBase64(bytes: Uint8Array): string {
   const len = bytes.length;
   if (len === 0) return '';
 
-  const chunks: string[] = [];
-  let i = 0;
+  // Encode in bounded chunks to avoid large intermediate array pressure on >100KB payloads
+  const CHUNK_TRIPLE_BYTES = 12_288; // Multiple of 3 (12 KB)
+  const parts: string[] = [];
 
-  while (i < len) {
-    const b0 = bytes[i++];
-    const hasB1 = i < len;
-    const b1 = hasB1 ? bytes[i++] : 0;
-    const hasB2 = i < len;
-    const b2 = hasB2 ? bytes[i++] : 0;
+  for (let offset = 0; offset < len; offset += CHUNK_TRIPLE_BYTES) {
+    const end = Math.min(len, offset + CHUNK_TRIPLE_BYTES);
+    let chunkStr = '';
+    for (let i = offset; i < end; ) {
+      const b0 = bytes[i++];
+      const hasB1 = i < end;
+      const b1 = hasB1 ? bytes[i++] : 0;
+      const hasB2 = i < end;
+      const b2 = hasB2 ? bytes[i++] : 0;
 
-    const triple = (b0 << 16) | (b1 << 8) | b2;
+      const triple = (b0 << 16) | (b1 << 8) | b2;
 
-    const c0 = BASE64_ALPHABET[(triple >> 18) & 0x3f];
-    const c1 = BASE64_ALPHABET[(triple >> 12) & 0x3f];
-    const c2 = hasB1 ? BASE64_ALPHABET[(triple >> 6) & 0x3f] : '=';
-    const c3 = hasB2 ? BASE64_ALPHABET[triple & 0x3f] : '=';
-
-    chunks.push(c0 + c1 + c2 + c3);
+      chunkStr +=
+        BASE64_ALPHABET[(triple >> 18) & 0x3f] +
+        BASE64_ALPHABET[(triple >> 12) & 0x3f] +
+        (hasB1 ? BASE64_ALPHABET[(triple >> 6) & 0x3f] : '=') +
+        (hasB2 ? BASE64_ALPHABET[triple & 0x3f] : '=');
+    }
+    parts.push(chunkStr);
   }
 
-  return chunks.join('');
+  return parts.join('');
 }
 
 /**
@@ -50,20 +55,30 @@ export function base64ToBytes(base64: string): Uint8Array {
   if (cleaned.endsWith('==')) padding = 2;
   else if (cleaned.endsWith('=')) padding = 1;
 
+  // Reject any '=' padding appearing outside the final 1-2 padding slots
+  const firstPad = cleaned.indexOf('=');
+  if (firstPad !== -1 && firstPad < cleaned.length - padding) {
+    throw new Error('Padding Base64 malformado fora do final do conteúdo.');
+  }
+
   const byteLength = (cleaned.length / 4) * 3 - padding;
   const output = new Uint8Array(byteLength);
 
   let outIdx = 0;
+  const lastBlockIndex = cleaned.length - 4;
   for (let i = 0; i < cleaned.length; i += 4) {
     const c0 = cleaned.charCodeAt(i);
     const c1 = cleaned.charCodeAt(i + 1);
     const c2 = cleaned.charCodeAt(i + 2);
     const c3 = cleaned.charCodeAt(i + 3);
 
+    const isLastBlock = i === lastBlockIndex;
     const v0 = c0 < 128 ? BASE64_LOOKUP[c0] : 255;
     const v1 = c1 < 128 ? BASE64_LOOKUP[c1] : 255;
-    const v2 = c2 === 61 ? 0 : c2 < 128 ? BASE64_LOOKUP[c2] : 255;
-    const v3 = c3 === 61 ? 0 : c3 < 128 ? BASE64_LOOKUP[c3] : 255;
+    const v2 =
+      isLastBlock && padding === 2 && c2 === 61 ? 0 : c2 < 128 ? BASE64_LOOKUP[c2] : 255;
+    const v3 =
+      isLastBlock && padding >= 1 && c3 === 61 ? 0 : c3 < 128 ? BASE64_LOOKUP[c3] : 255;
 
     if (v0 === 255 || v1 === 255 || v2 === 255 || v3 === 255) {
       throw new Error('Caractere Base64 inválido encontrado durante a decodificação.');

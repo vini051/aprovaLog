@@ -51,6 +51,13 @@ function formatBytes(bytes: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function parseFiniteNumber(raw: string, fallback: number): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  const parsed = Number(trimmed.replace(',', '.'));
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
 async function copyTextToClipboard(text: string): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     try {
@@ -217,9 +224,9 @@ export function SettingsPage() {
 
   const handleSaveStudySettings = async (e: FormEvent) => {
     e.preventDefault();
-    const hours = Math.max(0.5, Number(weeklyGoalHours.replace(',', '.')) || 14);
-    const work = Math.max(5, Math.min(180, Math.floor(Number(pomoWork) || 50)));
-    const brk = Math.max(1, Math.min(60, Math.floor(Number(pomoBreak) || 10)));
+    const hours = Math.max(0.5, parseFiniteNumber(weeklyGoalHours, 14));
+    const work = Math.max(5, Math.min(180, Math.floor(parseFiniteNumber(pomoWork, 50))));
+    const brk = Math.max(1, Math.min(60, Math.floor(parseFiniteNumber(pomoBreak, 10))));
 
     await updateAppSettings({
       weekly_hours_goal_minutes: Math.round(hours * 60),
@@ -241,15 +248,15 @@ export function SettingsPage() {
     }
     setIntervalsError(null);
 
-    const lowPct = Math.max(0, Math.min(99, Number(adaptiveLowPct.replace(',', '.')) || 70));
-    const highPctRaw = Math.max(1, Math.min(100, Number(adaptiveHighPct.replace(',', '.')) || 85));
+    const lowPct = Math.max(0, Math.min(99, parseFiniteNumber(adaptiveLowPct, 70)));
+    const highPctRaw = Math.max(1, Math.min(100, parseFiniteNumber(adaptiveHighPct, 85)));
     const highPct = Math.max(lowPct + 1, highPctRaw);
 
-    const lowMult = Math.max(0.1, Math.min(1, Number(adaptiveLowMult.replace(',', '.')) || 0.5));
-    const highMult = Math.max(1, Math.min(5, Number(adaptiveHighMult.replace(',', '.')) || 1.5));
+    const lowMult = Math.max(0.1, Math.min(1, parseFiniteNumber(adaptiveLowMult, 0.5)));
+    const highMult = Math.max(1, Math.min(5, parseFiniteNumber(adaptiveHighMult, 1.5)));
 
-    const minD = Math.max(1, Math.floor(Number(reviewMinDays) || 1));
-    const maxD = Math.max(minD, Math.floor(Number(reviewMaxDays) || 90));
+    const minD = Math.max(1, Math.floor(parseFiniteNumber(reviewMinDays, 1)));
+    const maxD = Math.max(minD, Math.floor(parseFiniteNumber(reviewMaxDays, 90)));
 
     await updateAppSettings({
       review_strategy: reviewStrategy,
@@ -376,8 +383,15 @@ export function SettingsPage() {
   };
 
   const handleExportBackup = async () => {
-    const filename = await downloadLocalBackupJson();
-    pushToast({ tone: 'success', message: `Backup exportado: ${filename}` });
+    try {
+      const filename = await downloadLocalBackupJson();
+      pushToast({ tone: 'success', message: `Backup exportado: ${filename}` });
+    } catch (error) {
+      pushToast({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'Erro ao exportar backup JSON.',
+      });
+    }
   };
 
   const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, FileSpreadsheet, ListTree, Sparkles, X } from 'lucide-react';
 import { applyBulkSyllabusImport } from '../db/repositories';
 import {
@@ -49,6 +49,12 @@ export function BulkImportModal({
   const [targetExamId, setTargetExamId] = useState<string>(defaultExamId ?? '');
   const [rawText, setRawText] = useState<string>('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setTargetSubjectId(defaultSubjectId ?? '');
+    setTargetExamId(defaultExamId ?? '');
+  }, [open, defaultSubjectId, defaultExamId]);
 
   const preview = useMemo(
     () =>

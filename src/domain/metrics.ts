@@ -103,8 +103,13 @@ export function formatPercent(value: number | null, decimals = 1): string {
   return `${value.toFixed(decimals).replace('.', ',')}%`;
 }
 
+export function sanitizeDurationSeconds(value: number): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return value;
+}
+
 export function formatDurationCompact(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
+  const safe = Math.floor(sanitizeDurationSeconds(totalSeconds));
   const hours = Math.floor(safe / 3600);
   const minutes = Math.floor((safe % 3600) / 60);
   const seconds = safe % 60;
@@ -119,12 +124,13 @@ export function formatDurationCompact(totalSeconds: number): string {
 }
 
 export function formatHoursDecimal(totalSeconds: number): string {
-  const hours = Math.max(0, totalSeconds) / 3600;
+  const hours = sanitizeDurationSeconds(totalSeconds) / 3600;
   return `${hours.toFixed(1).replace('.', ',')}h`;
 }
 
 export function formatClockMs(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const safeMs = Number.isFinite(ms) && ms > 0 ? ms : 0;
+  const totalSeconds = Math.floor(safeMs / 1000);
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;

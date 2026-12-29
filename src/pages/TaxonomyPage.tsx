@@ -50,8 +50,9 @@ type SubTab = 'subjects' | 'exams';
 function daysUntilDate(dateStr: string | null): number | null {
   if (!dateStr) return null;
   const parts = dateStr.split('-').map(Number);
-  if (parts.length !== 3) return null;
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
   const target = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (Number.isNaN(target.getTime())) return null;
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
@@ -1029,6 +1030,7 @@ export function TaxonomyPage() {
                               </td>
                               <td className="px-3 py-2">
                                 <input
+                                  key={`${link.id}-code-${link.syllabus_code ?? ''}`}
                                   type="text"
                                   defaultValue={link.syllabus_code ?? ''}
                                   placeholder="1.1"
@@ -1063,6 +1065,7 @@ export function TaxonomyPage() {
                               </td>
                               <td className="px-3 py-2 text-right">
                                 <input
+                                  key={`${link.id}-weight-${link.weight}`}
                                   type="number"
                                   inputMode="decimal"
                                   min={0.5}
@@ -1070,7 +1073,11 @@ export function TaxonomyPage() {
                                   step={0.5}
                                   defaultValue={link.weight}
                                   onBlur={(e) => {
-                                    const val = Math.max(0.5, Number(e.target.value) || 1);
+                                    const parsed = Number(e.target.value.replace(',', '.'));
+                                    const val = Math.max(
+                                      0.5,
+                                      Math.min(10, Number.isFinite(parsed) && parsed > 0 ? parsed : 1),
+                                    );
                                     if (val !== link.weight) {
                                       void updateExamTopic(link.id, { weight: val });
                                     }

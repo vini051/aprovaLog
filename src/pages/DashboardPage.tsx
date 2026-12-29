@@ -82,9 +82,17 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       [],
     ) ?? [];
 
+  const effectiveExamId = useMemo(
+    () =>
+      selectedExamId !== 'all' && exams.some((e) => e.id === selectedExamId)
+        ? selectedExamId
+        : 'all',
+    [selectedExamId, exams],
+  );
+
   const filteredSessions = useMemo(
-    () => filterActiveSessions(allSessions, selectedExamId),
-    [allSessions, selectedExamId],
+    () => filterActiveSessions(allSessions, effectiveExamId),
+    [allSessions, effectiveExamId],
   );
 
   const kpis = useMemo(
@@ -129,7 +137,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
           <select
             id="dashboard-exam-filter"
             aria-label="Filtrar por edital"
-            value={selectedExamId}
+            value={effectiveExamId}
             onChange={(e) => setSelectedExamId(e.target.value)}
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
           >
@@ -642,7 +650,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       {/* TAB 2: MAPA DE CALOR (Phase 2) */}
       {subTab === 'heatmap' && (
         <TopicHeatmapTab
-          selectedExamId={selectedExamId}
+          selectedExamId={effectiveExamId}
           scoringView={scoringView}
           subjects={subjects}
           topics={topics}
@@ -655,7 +663,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       {/* TAB 3: EVOLUÇÃO TEMPORAL (Phase 2) */}
       {subTab === 'evolution' && (
         <TemporalEvolutionTab
-          selectedExamId={selectedExamId}
+          selectedExamId={effectiveExamId}
           subjects={subjects}
           sessions={allSessions}
         />

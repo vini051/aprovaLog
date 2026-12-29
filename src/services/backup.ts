@@ -4,6 +4,7 @@ import {
   mergeCollectionsLww,
   stripLocalFields,
 } from '../domain/mergeLww';
+import { toLocalDateKey } from '../domain/streak';
 import { normalizeAppSettings } from '../types/domain';
 import type { LocalBackupPayload } from '../types/sync';
 
@@ -53,7 +54,7 @@ export async function downloadLocalBackupJson(): Promise<string> {
   const json = JSON.stringify(payload, null, 2);
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
-  const dateTag = new Date().toISOString().slice(0, 10);
+  const dateTag = toLocalDateKey(new Date());
   const filename = `aprovalog-backup-${dateTag}.json`;
 
   const anchor = document.createElement('a');
@@ -62,7 +63,15 @@ export async function downloadLocalBackupJson(): Promise<string> {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+
+  // Defer revocation so mobile browsers / WebViews finish starting the blob download
+  if (typeof setTimeout === 'function') {
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  } else {
+    URL.revokeObjectURL(url);
+  }
 
   return filename;
 }

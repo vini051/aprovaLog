@@ -3,6 +3,7 @@ import {
   aggregateSessionsQuestions,
   calculateQuestionMetrics,
   extractSessionQuestions,
+  sanitizeDurationSeconds,
   type QuestionMetrics,
 } from './metrics';
 import { addLocalDays, calculateStreak, toLocalDateKey, type StreakStats } from './streak';
@@ -91,7 +92,7 @@ export function computeDashboardKpis(
   for (const session of valid) {
     const dt = new Date(session.started_at_utc);
     if (Number.isNaN(dt.getTime())) continue;
-    const dur = Math.max(0, session.duration_seconds);
+    const dur = sanitizeDurationSeconds(session.duration_seconds);
 
     if (toLocalDateKey(dt) === todayKey) {
       todaySeconds += dur;
@@ -108,7 +109,10 @@ export function computeDashboardKpis(
     }
   }
 
-  const weekGoalMinutes = Math.max(1, settings.weekly_hours_goal_minutes);
+  const weekGoalMinutes =
+    Number.isFinite(settings.weekly_hours_goal_minutes) && settings.weekly_hours_goal_minutes > 0
+      ? settings.weekly_hours_goal_minutes
+      : 840;
   const weekGoalProgressPercent = ((weekSeconds / 60) / weekGoalMinutes) * 100;
 
   return {
@@ -149,7 +153,7 @@ export function computeDailyHoursSeries(
     const key = toLocalDateKey(dt);
     const bucket = buckets.get(key);
     if (bucket) {
-      bucket.seconds += Math.max(0, session.duration_seconds);
+      bucket.seconds += sanitizeDurationSeconds(session.duration_seconds);
       bucket.sessionsCount += 1;
     }
   }
@@ -207,7 +211,7 @@ export function computeSubjectBreakdown(
       blank: 0,
     };
 
-    entry.seconds += Math.max(0, session.duration_seconds);
+    entry.seconds += sanitizeDurationSeconds(session.duration_seconds);
     entry.sessionsCount += 1;
 
     const q = extractSessionQuestions(session);

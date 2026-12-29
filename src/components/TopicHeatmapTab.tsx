@@ -51,16 +51,24 @@ export function TopicHeatmapTab({
   const [collapsedNodes, setCollapsedNodes] = useState<Record<string, boolean>>({});
   const [collapsedSubjects, setCollapsedSubjects] = useState<Record<string, boolean>>({});
 
+  const effectiveSubjectFilter = useMemo(
+    () =>
+      subjectFilter !== 'all' && subjects.some((s) => s.id === subjectFilter)
+        ? subjectFilter
+        : 'all',
+    [subjectFilter, subjects],
+  );
+
   const groups = useMemo(
     () =>
       computeTopicHeatmap(subjects, topics, examTopics, sessions, {
         examId: selectedExamId,
-        subjectId: subjectFilter,
+        subjectId: effectiveSubjectFilter,
         minQuestions,
         sortBy,
         scoringView,
       }),
-    [subjects, topics, examTopics, sessions, selectedExamId, subjectFilter, minQuestions, sortBy, scoringView],
+    [subjects, topics, examTopics, sessions, selectedExamId, effectiveSubjectFilter, minQuestions, sortBy, scoringView],
   );
 
   const handleStudyTopic = async (topic: Topic) => {
@@ -226,7 +234,7 @@ export function TopicHeatmapTab({
             </label>
             <select
               id="heatmap-subject"
-              value={subjectFilter}
+              value={effectiveSubjectFilter}
               onChange={(e) => setSubjectFilter(e.target.value)}
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
             >

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarClock, Check, Layers, ListTree, X } from 'lucide-react';
 import { db } from '../db/db';
@@ -13,7 +13,7 @@ import {
   calculateNextReview,
   extractTopicAccuracyFromSession,
 } from '../domain/reviewEngine';
-import { toLocalDateKey } from '../domain/streak';
+import { parseLocalDateTimeInput, toLocalDateKey } from '../domain/streak';
 import {
   STUDY_TYPE_LABELS,
   type QuestionsMode,
@@ -21,7 +21,7 @@ import {
   type StudyType,
   type TopicEntry,
 } from '../types/domain';
-import { useAppContext } from './AppContext';
+import { useAppContext, type SessionModalDraft } from './AppContext';
 import { TopicTreeSelector } from './TopicTreeSelector';
 
 function toLocalDateTimeInputValue(isoUtc: string): string {
@@ -127,9 +127,21 @@ export function SessionFormModal() {
   );
   const [saving, setSaving] = useState(false);
 
-  // Hydrate modal form whenever draft opens
+  const hydratedDraftRef = useRef<SessionModalDraft | null>(null);
+  const userTouchedSubjectRef = useRef<boolean>(false);
+
+  // Hydrate modal form strictly once per opened draft (prevents background sync from wiping user input)
   useEffect(() => {
-    if (!sessionModalDraft) return;
+    if (!sessionModalDraft) {
+      hydratedDraftRef.current = null;
+      userTouchedSubjectRef.current = false;
+      return;
+    }
+    if (hydratedDraftRef.current === sessionModalDraft) {
+      return;
+    }
+    hydratedDraftRef.current = sessionModalDraft;
+    userTouchedSubjectRef.current = false;
 
     if (sessionModalDraft.mode === 'edit' && sessionModalDraft.editingSession) {
       const s = sessionModalDraft.editingSession;
@@ -198,7 +210,20 @@ export function SessionFormModal() {
       initType === 'review' || Boolean(sessionModalDraft.targetReviewId),
     );
     setScheduleNewReviews(settings.auto_schedule_reviews);
-  }, [sessionModalDraft, exams.length, subjects.length, settings.auto_schedule_reviews]);
+  }, [sessionModalDraft, exams, subjects, settings.auto_schedule_reviews]);
+
+  // Fill initial subject lazily if IndexedDB liveQuery resolves right after modal opens
+  useEffect(() => {
+    if (
+      sessionModalDraft &&
+      sessionModalDraft.mode !== 'edit' &&
+      !subjectId &&
+      !userTouchedSubjectRef.current &&
+      subjects.length > 0
+    ) {
+      setSubjectId(sessionModalDraft.initialSubjectId ?? subjects[0].id);
+    }
+  }, [sessionModalDraft, subjectId, subjects]);
 
   // Auto-enable pending review completion when user switches studyType to 'review'
   useEffect(() => {
@@ -262,8 +287,8 @@ export function SessionFormModal() {
 
   // Real-time Spaced Review preview for create/finish flows
   const sessionLocalDate = useMemo(() => {
-    const dt = new Date(startedLocal);
-    return Number.isNaN(dt.getTime()) ? toLocalDateKey(new Date()) : toLocalDateKey(dt);
+    const dt = parseLocalDateTimeInput(startedLocal);
+    return dt ? toLocalDateKey(dt) : toLocalDateKey(new Date());
   }, [startedLocal]);
 
   const reviewPreview = useMemo(() => {
@@ -345,6 +370,7 @@ export function SessionFormModal() {
   if (!sessionModalDraft) return null;
 
   const handleSubjectChange = (nextSubjectId: string) => {
+    userTouchedSubjectRef.current = true;
     setSubjectId(nextSubjectId);
     setSelectedTopicIds([]);
     setTopicQuestions({});
@@ -415,10 +441,8 @@ export function SessionFormModal() {
       return;
     }
 
-    const parsedDate = new Date(startedLocal);
-    const startedAtUtc = Number.isNaN(parsedDate.getTime())
-      ? new Date().toISOString()
-      : parsedDate.toISOString();
+    const parsedDate = parseLocalDateTimeInput(startedLocal);
+    const startedAtUtc = parsedDate ? parsedDate.toISOString() : new Date().toISOString();
 
     const parsedPages = pagesRead.trim() === '' ? null : Math.max(0, Math.floor(Number(pagesRead) || 0));
 
@@ -480,6 +504,7 @@ export function SessionFormModal() {
           session: createdSession,
           completePendingTopicIds: completeIds,
           scheduleNewTopicIds: scheduleIds,
+          targetReviewId: sessionModalDraft.targetReviewId ?? null,
           settings,
         });
 
@@ -627,6 +652,9 @@ export function SessionFormModal() {
                 className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Sem edital específico</option>
+                {examId && !exams.some((e) => e.id === examId) && (
+                  <option value={examId}>Edital removido</option>
+                )}
                 {exams.map((exam) => (
                   <option key={exam.id} value={exam.id}>
                     {exam.name} {exam.board ? `(${exam.board})` : ''}
@@ -800,7 +828,7 @@ export function SessionFormModal() {
                       min={0}
                       value={aggBlank}
                       onChange={(e) => setAggBlank(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-                      className="font-mono-tabular w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-sm font-semibold text-slate-900 dark:text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                      className="font-mono-tabular w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-sm font-semibold text-slate-900 dark:text-zinc-100 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -854,7 +882,7 @@ export function SessionFormModal() {
                             min={0}
                             value={q.blank}
                             onChange={(e) => updateTopicQuestion(tid, 'blank', e.target.value)}
-                            className="font-mono-tabular w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-2.5 py-1.5 text-sm font-semibold text-slate-900 dark:text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                            className="font-mono-tabular w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-2.5 py-1.5 text-sm font-semibold text-slate-900 dark:text-zinc-100 focus:border-slate-400 dark:focus:border-zinc-500 focus:outline-none"
                           />
                         </div>
                       </div>

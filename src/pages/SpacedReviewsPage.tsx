@@ -46,12 +46,12 @@ function formatDateBr(dateKey: string): string {
 
 function buildTopicPath(topicId: string, topicMap: ReadonlyMap<string, Topic>): string {
   const names: string[] = [];
+  const visited = new Set<string>();
   let cursor = topicMap.get(topicId);
-  let guard = 0;
-  while (cursor && guard < 10) {
+  while (cursor && !visited.has(cursor.id) && visited.size < 20) {
+    visited.add(cursor.id);
     names.unshift(cursor.name);
     cursor = cursor.parent_topic_id ? topicMap.get(cursor.parent_topic_id) : undefined;
-    guard += 1;
   }
   return names.join(' › ') || 'Assunto removido';
 }
@@ -174,8 +174,8 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
         .filter((r) => r.status === 'completed' || r.status === 'skipped')
         .sort(
           (a, b) =>
-            Date.parse(b.completed_at_utc ?? b.updated_at) -
-            Date.parse(a.completed_at_utc ?? a.updated_at),
+            (Date.parse(b.completed_at_utc ?? b.updated_at) || 0) -
+            (Date.parse(a.completed_at_utc ?? a.updated_at) || 0),
         );
 
       return {
@@ -659,15 +659,19 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
               {historyList.map((review) => {
                 const topic = topicMap.get(review.topic_id);
                 const subject = topic ? subjectMap.get(topic.subject_id) : undefined;
-                const completedDt = review.completed_at_utc
-                  ? new Date(review.completed_at_utc).toLocaleString('pt-BR', {
-                      day: '2-digit',
-                      month: '2-digit',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })
-                  : formatDateBr(review.scheduled_for_date);
+                const parsedCompleted = review.completed_at_utc
+                  ? new Date(review.completed_at_utc)
+                  : null;
+                const completedDt =
+                  parsedCompleted && !Number.isNaN(parsedCompleted.getTime())
+                    ? parsedCompleted.toLocaleString('pt-BR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : formatDateBr(review.scheduled_for_date);
 
                 return (
                   <li

@@ -37,8 +37,11 @@ export function ToastContainer() {
               <button
                 type="button"
                 onClick={async () => {
-                  await toast.onAction?.();
-                  dismissToast(toast.id);
+                  try {
+                    await toast.onAction?.();
+                  } finally {
+                    dismissToast(toast.id);
+                  }
                 }}
                 className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
               >

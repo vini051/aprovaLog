@@ -64,6 +64,15 @@ export function HistoryPage() {
   const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
   const topicMap = useMemo(() => new Map(topics.map((t) => [t.id, t])), [topics]);
 
+  const effectiveExamFilter = useMemo(
+    () => (examFilter !== 'all' && examMap.has(examFilter) ? examFilter : 'all'),
+    [examFilter, examMap],
+  );
+  const effectiveSubjectFilter = useMemo(
+    () => (subjectFilter !== 'all' && subjectMap.has(subjectFilter) ? subjectFilter : 'all'),
+    [subjectFilter, subjectMap],
+  );
+
   const filteredSessions = useMemo(() => {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -73,8 +82,8 @@ export function HistoryPage() {
 
     return sessions
       .filter((s) => {
-        if (examFilter !== 'all' && s.exam_id !== examFilter) return false;
-        if (subjectFilter !== 'all' && s.subject_id !== subjectFilter) return false;
+        if (effectiveExamFilter !== 'all' && s.exam_id !== effectiveExamFilter) return false;
+        if (effectiveSubjectFilter !== 'all' && s.subject_id !== effectiveSubjectFilter) return false;
         if (typeFilter !== 'all' && s.study_type !== typeFilter) return false;
 
         if (periodFilter !== 'all') {
@@ -98,11 +107,22 @@ export function HistoryPage() {
         }
         return true;
       })
-      .sort((a, b) => Date.parse(b.started_at_utc) - Date.parse(a.started_at_utc));
-  }, [sessions, examFilter, subjectFilter, typeFilter, periodFilter, customFrom, customTo]);
+      .sort((a, b) => (Date.parse(b.started_at_utc) || 0) - (Date.parse(a.started_at_utc) || 0));
+  }, [
+    sessions,
+    effectiveExamFilter,
+    effectiveSubjectFilter,
+    typeFilter,
+    periodFilter,
+    customFrom,
+    customTo,
+  ]);
 
   const summary = useMemo(() => {
-    const totalSeconds = filteredSessions.reduce((acc, s) => acc + s.duration_seconds, 0);
+    const totalSeconds = filteredSessions.reduce(
+      (acc, s) => acc + (Number.isFinite(s.duration_seconds) && s.duration_seconds > 0 ? s.duration_seconds : 0),
+      0,
+    );
     const questions = aggregateSessionsQuestions(filteredSessions);
     return {
       count: filteredSessions.length,
@@ -159,7 +179,7 @@ export function HistoryPage() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <select
             aria-label="Filtrar histórico por edital"
-            value={examFilter}
+            value={effectiveExamFilter}
             onChange={(e) => setExamFilter(e.target.value)}
             className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
           >
@@ -173,7 +193,7 @@ export function HistoryPage() {
 
           <select
             aria-label="Filtrar histórico por disciplina"
-            value={subjectFilter}
+            value={effectiveSubjectFilter}
             onChange={(e) => setSubjectFilter(e.target.value)}
             className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 focus:border-emerald-500 focus:outline-none"
           >
@@ -278,9 +298,12 @@ export function HistoryPage() {
             const subject = subjectMap.get(session.subject_id);
             const exam = session.exam_id ? examMap.get(session.exam_id) : undefined;
             const perfSummary = formatSessionPerformanceSummary(session);
-            const topicNames = session.topic_entries
-              .map((te) => topicMap.get(te.topic_id)?.name)
-              .filter((name): name is string => Boolean(name));
+            const topicBadges = session.topic_entries
+              .map((te) => {
+                const name = topicMap.get(te.topic_id)?.name;
+                return name ? { id: te.topic_id, name } : null;
+              })
+              .filter((item): item is { id: string; name: string } => item !== null);
 
             return (
               <li
@@ -317,15 +340,15 @@ export function HistoryPage() {
                     </div>
 
                     {/* Topics */}
-                    {topicNames.length > 0 && (
+                    {topicBadges.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {topicNames.map((name, i) => (
+                        {topicBadges.map((item) => (
                           <span
-                            key={`${session.id}-topic-${i}`}
+                            key={`${session.id}-topic-${item.id}`}
                             className="inline-flex items-center gap-1 rounded-md bg-white/95 dark:bg-zinc-950/90 px-2 py-0.5 text-[11px] text-slate-700 dark:text-zinc-300 ring-1 ring-slate-200 dark:ring-zinc-800/80"
                           >
                             <BookOpen className="h-3 w-3 text-slate-500 dark:text-zinc-500" />
-                            {name}
+                            {item.name}
                           </span>
                         ))}
                       </div>

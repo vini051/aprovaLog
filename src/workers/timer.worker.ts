@@ -47,10 +47,16 @@ function clearTimerLoop(): void {
   }
 }
 
+function sanitizeMs(value: number): number {
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 function emitTick(): void {
-  const elapsedMs = pausedAccumulatedMs + Math.max(0, Date.now() - startedAtMs);
+  const safeStart = Number.isFinite(startedAtMs) ? startedAtMs : Date.now();
+  const elapsedMs = sanitizeMs(pausedAccumulatedMs) + Math.max(0, Date.now() - safeStart);
+  const safeTarget = sanitizeMs(phaseTargetMs);
   const remainingMs =
-    currentMode === 'pomodoro' ? Math.max(0, phaseTargetMs - elapsedMs) : null;
+    currentMode === 'pomodoro' ? Math.max(0, safeTarget - elapsedMs) : null;
 
   workerScope.postMessage({
     type: 'TICK',
@@ -60,8 +66,8 @@ function emitTick(): void {
 
   if (
     currentMode === 'pomodoro' &&
-    phaseTargetMs > 0 &&
-    elapsedMs >= phaseTargetMs &&
+    safeTarget > 0 &&
+    elapsedMs >= safeTarget &&
     !phaseCompletedEmitted
   ) {
     phaseCompletedEmitted = true;
@@ -86,9 +92,9 @@ workerScope.onmessage = (event: MessageEvent<TimerWorkerCommand>) => {
     clearTimerLoop();
     currentMode = msg.mode;
     currentPhase = msg.pomodoroPhase;
-    startedAtMs = msg.startedAtMs;
-    pausedAccumulatedMs = msg.pausedAccumulatedMs;
-    phaseTargetMs = msg.phaseTargetMs;
+    startedAtMs = Number.isFinite(msg.startedAtMs) ? msg.startedAtMs : Date.now();
+    pausedAccumulatedMs = sanitizeMs(msg.pausedAccumulatedMs);
+    phaseTargetMs = sanitizeMs(msg.phaseTargetMs);
     phaseCompletedEmitted = false;
 
     emitTick();

@@ -1,6 +1,8 @@
+import type { EntityTable } from 'dexie';
 import { db } from '../db/db';
 import { monthKeyFromIso } from '../db/repositories';
 import {
+  deepEqual,
   mergeAppSettingsLww,
   mergeCollectionsLww,
   resolveEntityLww,
@@ -12,6 +14,7 @@ import {
   type AppSettings,
   type ResolvedAppSettings,
   type StudySession,
+  type SyncableBase,
 } from '../types/domain';
 import type {
   CleanEntity,
@@ -197,6 +200,31 @@ export interface ConnectionTestResult {
   error?: string;
 }
 
+function redactPat(text: string, pat?: string): string {
+  const cleanPat = pat?.trim();
+  if (!cleanPat || cleanPat.length < 6) return text;
+  return text.split(cleanPat).join('[PAT_REDACTED]');
+}
+
+function formatGitHubHttpError(status: number, detail: string, context: string): string {
+  if (status === 401) {
+    return `${context}: Token (PAT) inválido ou expirado (HTTP 401). Gere um novo Fine-Grained PAT nas Configurações.`;
+  }
+  if (status === 403) {
+    return `${context}: Acesso negado pelo GitHub (HTTP 403). Verifique se o Fine-Grained PAT possui permissão "Contents: Read and Write" neste repositório ou aguarde o limite da API.`;
+  }
+  if (status === 404) {
+    return `${context}: Repositório, branch ou caminho não encontrado, ou PAT sem acesso (HTTP 404).`;
+  }
+  if (status === 409) {
+    return `${context}: Conflito de concorrência ao atualizar arquivo remoto (HTTP 409).`;
+  }
+  if (status === 422) {
+    return `${context}: Requisição rejeitada pelo GitHub (HTTP 422 — verifique se a branch existe ou se há SHA desatualizado): ${detail}`;
+  }
+  return `${context} (HTTP ${status}): ${detail}`;
+}
+
 export async function testGitHubConnection(
   config: GitHubSyncConfig,
 ): Promise<ConnectionTestResult> {
@@ -215,19 +243,11 @@ export async function testGitHubConnection(
     });
 
     if (!res.ok) {
-      let apiMsg = `HTTP ${res.status}`;
-      try {
-        const body = (await res.json()) as { message?: string };
-        if (body.message) apiMsg = `${apiMsg}: ${body.message}`;
-      } catch {
-        // ignore JSON parse failure
-      }
-      const err =
-        res.status === 401
-          ? 'Token inválido ou expirado (HTTP 401).'
-          : res.status === 404
-            ? 'Repositório não encontrado ou PAT sem acesso (HTTP 404).'
-            : apiMsg;
+      const detail = await safeReadErrorMessage(res);
+      const err = redactPat(
+        formatGitHubHttpError(res.status, detail, 'Falha na conexão GitHub'),
+        config.pat,
+      );
       appendSyncLog('error', 'Falha no teste de conexão GitHub', err);
       return { ok: false, error: err };
     }
@@ -253,8 +273,9 @@ export async function testGitHubConnection(
       canPush: data.permissions?.push,
     };
   } catch (error) {
-    const msg =
+    const rawMsg =
       error instanceof Error ? error.message : 'Erro de rede ao conectar à API do GitHub.';
+    const msg = redactPat(rawMsg, config.pat);
     appendSyncLog('error', 'Erro de rede no teste de conexão', msg);
     return { ok: false, error: msg };
   }
@@ -283,7 +304,7 @@ async function fetchRemoteJsonFile<T>(
 
   if (!res.ok) {
     const detail = await safeReadErrorMessage(res);
-    throw new Error(`Erro ao ler ${path} (HTTP ${res.status}): ${detail}`);
+    throw new Error(formatGitHubHttpError(res.status, detail, `Erro ao ler ${path}`));
   }
 
   const data = (await res.json()) as {
@@ -302,7 +323,8 @@ async function fetchRemoteJsonFile<T>(
       cache: 'no-store',
     });
     if (!blobRes.ok) {
-      throw new Error(`Erro ao ler blob de ${path} (HTTP ${blobRes.status})`);
+      const detail = await safeReadErrorMessage(blobRes);
+      throw new Error(formatGitHubHttpError(blobRes.status, detail, `Erro ao ler blob de ${path}`));
     }
     const blobData = (await blobRes.json()) as { content?: string };
     rawBase64 = blobData.content ?? '';
@@ -334,7 +356,7 @@ async function listRemoteSessionMonths(config: GitHubSyncConfig): Promise<string
   }
   if (!res.ok) {
     const detail = await safeReadErrorMessage(res);
-    throw new Error(`Erro ao listar pasta sessions/ (HTTP ${res.status}): ${detail}`);
+    throw new Error(formatGitHubHttpError(res.status, detail, 'Erro ao listar pasta sessions/'));
   }
 
   const items = (await res.json()) as Array<{ name: string; type: string }>;
@@ -386,7 +408,7 @@ async function putRemoteJsonFile(
     return {
       status: res.status,
       sha: null,
-      error: `HTTP ${res.status}: ${detail}`,
+      error: formatGitHubHttpError(res.status, detail, `Erro ao enviar ${path}`),
     };
   }
 
@@ -412,6 +434,35 @@ async function saveSyncMeta(path: string, sha: string | null): Promise<void> {
     sha,
     last_synced_at: new Date().toISOString(),
   });
+}
+
+/**
+ * Applies synced/merged records into IndexedDB safely using LWW per entity.
+ * Prevents a slow network sync from overwriting newer edits made locally while the request was in flight,
+ * and clears `is_dirty` ONLY for versions that still match the synced snapshot.
+ */
+async function applySyncedCollectionToDexie<T extends SyncableBase>(
+  table: EntityTable<T, 'id'>,
+  mergedItems: readonly CleanEntity<T>[],
+): Promise<void> {
+  for (const item of mergedItems) {
+    const currentLocal = await table.where('id').equals(item.id).first();
+    if (!currentLocal) {
+      await table.put({ ...(item as unknown as T), is_dirty: false });
+      continue;
+    }
+
+    const { winner, source } = resolveEntityLww<T>(currentLocal, item);
+    if (source === 'remote') {
+      await table.put({ ...(winner as unknown as T), is_dirty: false });
+    } else if (
+      currentLocal.updated_at === item.updated_at &&
+      deepEqual(stripLocalFields<T>(currentLocal), item)
+    ) {
+      await table.put({ ...currentLocal, is_dirty: false });
+    }
+    // Otherwise currentLocal was modified locally while sync was in flight — preserve it with is_dirty intact
+  }
 }
 
 async function syncTaxonomy(
@@ -487,19 +538,17 @@ async function syncTaxonomy(
       }
 
       if (put.error) {
-        throw new Error(`Erro ao enviar ${TAXONOMY_PATH}: ${put.error}`);
+        throw new Error(put.error);
       }
 
       await db.transaction(
         'rw',
         [db.exams, db.subjects, db.topics, db.exam_topics],
         async () => {
-          await db.exams.bulkPut(examsRes.merged.map((e) => ({ ...e, is_dirty: false })));
-          await db.subjects.bulkPut(subjectsRes.merged.map((s) => ({ ...s, is_dirty: false })));
-          await db.topics.bulkPut(topicsRes.merged.map((t) => ({ ...t, is_dirty: false })));
-          await db.exam_topics.bulkPut(
-            examTopicsRes.merged.map((et) => ({ ...et, is_dirty: false })),
-          );
+          await applySyncedCollectionToDexie(db.exams, examsRes.merged);
+          await applySyncedCollectionToDexie(db.subjects, subjectsRes.merged);
+          await applySyncedCollectionToDexie(db.topics, topicsRes.merged);
+          await applySyncedCollectionToDexie(db.exam_topics, examTopicsRes.merged);
         },
       );
       await saveSyncMeta(TAXONOMY_PATH, put.sha);
@@ -511,12 +560,10 @@ async function syncTaxonomy(
         'rw',
         [db.exams, db.subjects, db.topics, db.exam_topics],
         async () => {
-          await db.exams.bulkPut(examsRes.merged.map((e) => ({ ...e, is_dirty: false })));
-          await db.subjects.bulkPut(subjectsRes.merged.map((s) => ({ ...s, is_dirty: false })));
-          await db.topics.bulkPut(topicsRes.merged.map((t) => ({ ...t, is_dirty: false })));
-          await db.exam_topics.bulkPut(
-            examTopicsRes.merged.map((et) => ({ ...et, is_dirty: false })),
-          );
+          await applySyncedCollectionToDexie(db.exams, examsRes.merged);
+          await applySyncedCollectionToDexie(db.subjects, subjectsRes.merged);
+          await applySyncedCollectionToDexie(db.topics, topicsRes.merged);
+          await applySyncedCollectionToDexie(db.exam_topics, examTopicsRes.merged);
         },
       );
       await saveSyncMeta(TAXONOMY_PATH, remote.sha);
@@ -526,6 +573,28 @@ async function syncTaxonomy(
   }
 
   return { pulled: false, pushed: false, mergedCount: 0 };
+}
+
+async function applySyncedSettingsToDexie(
+  syncedWinner: CleanEntity<ResolvedAppSettings>,
+): Promise<void> {
+  await db.transaction('rw', [db.app_settings], async () => {
+    const currentLocal = await db.app_settings.get('global');
+    if (!currentLocal) {
+      await db.app_settings.put({ ...syncedWinner, is_dirty: false });
+      return;
+    }
+    const check = mergeAppSettingsLww(currentLocal, syncedWinner);
+    if (check.changedLocally) {
+      await db.app_settings.put({ ...check.winner, is_dirty: false });
+    } else if (
+      currentLocal.updated_at === syncedWinner.updated_at &&
+      deepEqual(stripLocalFields(normalizeAppSettings(currentLocal)), syncedWinner)
+    ) {
+      await db.app_settings.put({ ...syncedWinner, is_dirty: false });
+    }
+    // If currentLocal is strictly newer (edited while sync was in flight), keep it dirty
+  });
 }
 
 async function syncSettings(
@@ -569,10 +638,10 @@ async function syncSettings(
       }
 
       if (put.error) {
-        throw new Error(`Erro ao enviar ${SETTINGS_PATH}: ${put.error}`);
+        throw new Error(put.error);
       }
 
-      await db.app_settings.put({ ...res.winner, is_dirty: false });
+      await applySyncedSettingsToDexie(res.winner);
       await saveSyncMeta(SETTINGS_PATH, put.sha);
       return {
         pulled: remote.exists,
@@ -582,7 +651,7 @@ async function syncSettings(
     }
 
     if (remote.exists) {
-      await db.app_settings.put({ ...res.winner, is_dirty: false });
+      await applySyncedSettingsToDexie(res.winner);
       await saveSyncMeta(SETTINGS_PATH, remote.sha);
     }
 
@@ -712,7 +781,7 @@ async function syncMonthSessions(
       }
 
       if (put.error) {
-        throw new Error(`Erro ao enviar ${path}: ${put.error}`);
+        throw new Error(put.error);
       }
 
       newSha = put.sha;
@@ -737,16 +806,24 @@ async function syncMonthSessions(
         } else if (
           currentLocal.updated_at === item.updated_at &&
           monthKeyFromIso(currentLocal.started_at_utc) === monthKey &&
-          !tombstoneIdsForMonth.has(item.id)
+          !tombstoneIdsForMonth.has(item.id) &&
+          deepEqual(stripLocalFields(currentLocal), item)
         ) {
           // Exact version we just verified/pushed is clean now
           await db.study_sessions.put({ ...currentLocal, is_dirty: false });
         }
       }
 
-      if (pushed && pendingForMonth.length > 0) {
+      if (pendingForMonth.length > 0) {
+        const mergedById = new Map(mergeRes.merged.map((m) => [m.id, m]));
         for (const pt of pendingForMonth) {
-          await db.pending_tombstones.delete([pt.id, pt.month_key]);
+          const mergedItem = mergedById.get(pt.id);
+          const alreadyTombstonedOnRemote =
+            remote.exists && mergedItem !== undefined && mergedItem.deleted_at !== null;
+          const movedBackLocally = localForMonth.some((s) => s.id === pt.id);
+          if (pushed || alreadyTombstonedOnRemote || movedBackLocally) {
+            await db.pending_tombstones.delete([pt.id, pt.month_key]);
+          }
         }
       }
     });
@@ -814,12 +891,12 @@ async function syncCycles(
       }
 
       if (put.error) {
-        throw new Error(`Erro ao enviar ${CYCLES_PATH}: ${put.error}`);
+        throw new Error(put.error);
       }
 
       await db.transaction('rw', [db.study_cycles, db.cycle_items], async () => {
-        await db.study_cycles.bulkPut(cyclesRes.merged.map((c) => ({ ...c, is_dirty: false })));
-        await db.cycle_items.bulkPut(itemsRes.merged.map((ci) => ({ ...ci, is_dirty: false })));
+        await applySyncedCollectionToDexie(db.study_cycles, cyclesRes.merged);
+        await applySyncedCollectionToDexie(db.cycle_items, itemsRes.merged);
       });
       await saveSyncMeta(CYCLES_PATH, put.sha);
       return { pulled: remote.exists, pushed: true, mergedCount };
@@ -827,8 +904,8 @@ async function syncCycles(
 
     if (remote.exists) {
       await db.transaction('rw', [db.study_cycles, db.cycle_items], async () => {
-        await db.study_cycles.bulkPut(cyclesRes.merged.map((c) => ({ ...c, is_dirty: false })));
-        await db.cycle_items.bulkPut(itemsRes.merged.map((ci) => ({ ...ci, is_dirty: false })));
+        await applySyncedCollectionToDexie(db.study_cycles, cyclesRes.merged);
+        await applySyncedCollectionToDexie(db.cycle_items, itemsRes.merged);
       });
       await saveSyncMeta(CYCLES_PATH, remote.sha);
     }
@@ -880,16 +957,20 @@ async function syncReviews(
       }
 
       if (put.error) {
-        throw new Error(`Erro ao enviar ${REVIEWS_PATH}: ${put.error}`);
+        throw new Error(put.error);
       }
 
-      await db.spaced_reviews.bulkPut(reviewsRes.merged.map((r) => ({ ...r, is_dirty: false })));
+      await db.transaction('rw', [db.spaced_reviews], async () => {
+        await applySyncedCollectionToDexie(db.spaced_reviews, reviewsRes.merged);
+      });
       await saveSyncMeta(REVIEWS_PATH, put.sha);
       return { pulled: remote.exists, pushed: true, mergedCount };
     }
 
     if (remote.exists) {
-      await db.spaced_reviews.bulkPut(reviewsRes.merged.map((r) => ({ ...r, is_dirty: false })));
+      await db.transaction('rw', [db.spaced_reviews], async () => {
+        await applySyncedCollectionToDexie(db.spaced_reviews, reviewsRes.merged);
+      });
       await saveSyncMeta(REVIEWS_PATH, remote.sha);
     }
 
@@ -899,10 +980,13 @@ async function syncReviews(
   return { pulled: false, pushed: false, mergedCount: 0 };
 }
 
-/**
- * Full decentralized Pull -> Merge LWW -> Push sync against user's private GitHub repository.
- */
-export async function syncWithGitHub(configOverride?: GitHubSyncConfig): Promise<SyncResult> {
+let inFlightSyncPromise: Promise<SyncResult> | null = null;
+
+export function isGitHubSyncInFlight(): boolean {
+  return inFlightSyncPromise !== null;
+}
+
+async function runSyncWithGitHub(configOverride?: GitHubSyncConfig): Promise<SyncResult> {
   const config = configOverride ?? loadGitHubConfig();
 
   if (!isGitHubConfigured(config)) {
@@ -998,8 +1082,9 @@ export async function syncWithGitHub(configOverride?: GitHubSyncConfig): Promise
       mergedEntities,
     };
   } catch (error) {
-    const message =
+    const rawMessage =
       error instanceof Error ? error.message : 'Erro inesperado durante a sincronização.';
+    const message = redactPat(rawMessage, config.pat);
     appendSyncLog('error', 'Erro na sincronização com GitHub', message);
     return {
       ok: false,
@@ -1008,6 +1093,27 @@ export async function syncWithGitHub(configOverride?: GitHubSyncConfig): Promise
       mergedEntities,
       error: message,
     };
+  }
+}
+
+/**
+ * Full decentralized Pull -> Merge LWW -> Push sync against user's private GitHub repository.
+ * Protected by a module-level in-flight mutex so concurrent auto-sync and manual triggers
+ * share the active run without racing or issuing duplicate GitHub API requests.
+ */
+export async function syncWithGitHub(configOverride?: GitHubSyncConfig): Promise<SyncResult> {
+  if (inFlightSyncPromise) {
+    return inFlightSyncPromise;
+  }
+
+  const runPromise = runSyncWithGitHub(configOverride);
+  inFlightSyncPromise = runPromise;
+  try {
+    return await runPromise;
+  } finally {
+    if (inFlightSyncPromise === runPromise) {
+      inFlightSyncPromise = null;
+    }
   }
 }
 

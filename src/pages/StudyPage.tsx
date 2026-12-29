@@ -363,6 +363,9 @@ export function StudyPage() {
                 className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Sem edital específico</option>
+                {activeTimer.exam_id && !exams.some((e) => e.id === activeTimer.exam_id) && (
+                  <option value={activeTimer.exam_id}>Edital removido</option>
+                )}
                 {exams.map((exam) => (
                   <option key={exam.id} value={exam.id}>
                     {exam.name} {exam.board ? `(${exam.board})` : ''}
@@ -390,6 +393,10 @@ export function StudyPage() {
                 className="w-full rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="">Selecione uma disciplina...</option>
+                {activeTimer.subject_id &&
+                  !subjects.some((s) => s.id === activeTimer.subject_id) && (
+                    <option value={activeTimer.subject_id}>Disciplina removida/arquivada</option>
+                  )}
                 {subjects.map((subj) => (
                   <option key={subj.id} value={subj.id}>
                     {subj.name}

@@ -45,11 +45,18 @@ export function SyncLogModal() {
   };
 
   const handleExportBackup = async () => {
-    const filename = await downloadLocalBackupJson();
-    pushToast({
-      tone: 'success',
-      message: `Backup exportado: ${filename}`,
-    });
+    try {
+      const filename = await downloadLocalBackupJson();
+      pushToast({
+        tone: 'success',
+        message: `Backup exportado: ${filename}`,
+      });
+    } catch (error) {
+      pushToast({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'Erro ao exportar backup JSON.',
+      });
+    }
   };
 
   return (

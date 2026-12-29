@@ -59,6 +59,7 @@ import {
   playPomodoroChime,
   requestBrowserNotificationPermission,
   showPomodoroNotification,
+  unlockAudioContext,
 } from '../workers/sound';
 import { createWakeLockController, type WakeLockController } from '../workers/wakeLock';
 
@@ -165,13 +166,17 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 function computeLiveElapsedMs(timer: ActiveTimer): number {
+  const safePaused =
+    Number.isFinite(timer.paused_accumulated_ms) && timer.paused_accumulated_ms > 0
+      ? timer.paused_accumulated_ms
+      : 0;
   if (timer.status === 'running' && timer.started_at_utc) {
     const startedMs = Date.parse(timer.started_at_utc);
     if (!Number.isNaN(startedMs)) {
-      return timer.paused_accumulated_ms + Math.max(0, Date.now() - startedMs);
+      return safePaused + Math.max(0, Date.now() - startedMs);
     }
   }
-  return timer.paused_accumulated_ms;
+  return safePaused;
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -196,6 +201,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => loadLastAutoSyncAt());
   const [syncLogs, setSyncLogs] = useState<SyncLogEntry[]>(() => getSyncLogs());
   const [syncLogModalOpen, setSyncLogModalOpen] = useState(false);
+  const [currentDayKey, setCurrentDayKey] = useState<string>(() => toLocalDateKey(new Date()));
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -256,15 +262,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       activeTopics,
       activeSubjects,
     );
-    const todayKey = toLocalDateKey(new Date());
     let overdue = 0;
     let today = 0;
     for (const r of validPending) {
-      if (r.scheduled_for_date < todayKey) overdue += 1;
-      else if (r.scheduled_for_date === todayKey) today += 1;
+      if (r.scheduled_for_date < currentDayKey) overdue += 1;
+      else if (r.scheduled_for_date === currentDayKey) today += 1;
     }
     return { overdue, today };
-  }, [pendingReviews, activeTopics, activeSubjects]);
+  }, [pendingReviews, activeTopics, activeSubjects, currentDayKey]);
+
+  // Keep local calendar day key fresh across midnight when returning to the app
+  useEffect(() => {
+    const refreshDayKey = () => {
+      const nextKey = toLocalDateKey(new Date());
+      setCurrentDayKey((prev) => (prev === nextKey ? prev : nextKey));
+    };
+    document.addEventListener('visibilitychange', refreshDayKey);
+    return () => document.removeEventListener('visibilitychange', refreshDayKey);
+  }, []);
 
   // Flush any deferred Service Worker update only once the study timer stops running
   useEffect(() => {
@@ -276,7 +291,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       const timerRunning = activeTimer.status === 'running';
       const hasUnsyncedGitHubChanges =
-        dirtyCount > 0 && isGitHubConfigured(loadGitHubConfig());
+        dirtyCount > 0 && (isGitHubConfigured(githubConfig) || isGitHubConfigured(loadGitHubConfig()));
       if (timerRunning || hasUnsyncedGitHubChanges) {
         event.preventDefault();
         event.returnValue = '';
@@ -284,7 +299,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [activeTimer.status, dirtyCount]);
+  }, [activeTimer.status, dirtyCount, githubConfig]);
+
+  // Clean up pending toast dismissal timers on unmount
+  useEffect(() => {
+    const timersMap = toastTimersRef.current;
+    return () => {
+      for (const timer of timersMap.values()) {
+        clearTimeout(timer);
+      }
+      timersMap.clear();
+    };
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     const existingTimer = toastTimersRef.current.get(id);
@@ -408,6 +434,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const handlePomodoroPhaseComplete = useCallback(
+    (phase: PomodoroPhase) => {
+      setPomodoroPhaseCompleted(true);
+      playPomodoroChime(phase);
+      showPomodoroNotification(phase);
+      pushToast({
+        tone: 'success',
+        message:
+          phase === 'work'
+            ? 'Bloco Pomodoro concluído! Faça uma pausa ou finalize a sessão.'
+            : 'Intervalo concluído! Pronto para voltar ao foco.',
+        durationMs: 7000,
+      });
+    },
+    [pushToast],
+  );
+
   // Dedicated Web Worker lifecycle for drift-free background ticking
   useEffect(() => {
     let worker: Worker | null = null;
@@ -423,17 +466,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setDisplayElapsedMs(msg.elapsedMs);
           setDisplayRemainingMs(msg.remainingMs);
         } else if (msg.type === 'PHASE_COMPLETE') {
-          setPomodoroPhaseCompleted(true);
-          playPomodoroChime(msg.pomodoroPhase);
-          showPomodoroNotification(msg.pomodoroPhase);
-          pushToast({
-            tone: 'success',
-            message:
-              msg.pomodoroPhase === 'work'
-                ? 'Bloco Pomodoro concluído! Faça uma pausa ou finalize a sessão.'
-                : 'Intervalo concluído! Pronto para voltar ao foco.',
-            durationMs: 7000,
-          });
+          handlePomodoroPhaseComplete(msg.pomodoroPhase);
         }
       };
     } catch {
@@ -445,7 +478,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       worker?.terminate();
       workerRef.current = null;
     };
-  }, [pushToast]);
+  }, [handlePomodoroPhaseComplete]);
 
   // Synchronize Web Worker with persisted active_timer state
   useEffect(() => {
@@ -472,6 +505,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             phaseTargetMs: activeTimer.phase_target_ms,
           } satisfies TimerWorkerCommand);
         } else {
+          let fallbackEmitted = false;
           const fallback = setInterval(() => {
             const elapsed = computeLiveElapsedMs(activeTimer);
             setDisplayElapsedMs(elapsed);
@@ -480,6 +514,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 ? Math.max(0, activeTimer.phase_target_ms - elapsed)
                 : null,
             );
+            if (
+              activeTimer.mode === 'pomodoro' &&
+              activeTimer.phase_target_ms > 0 &&
+              elapsed >= activeTimer.phase_target_ms &&
+              !fallbackEmitted
+            ) {
+              fallbackEmitted = true;
+              handlePomodoroPhaseComplete(activeTimer.pomodoro_phase);
+            }
           }, 500);
           return () => clearInterval(fallback);
         }
@@ -488,7 +531,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     worker?.postMessage({ type: 'STOP' } satisfies TimerWorkerCommand);
-    const pausedMs = activeTimer.paused_accumulated_ms;
+    const pausedMs =
+      Number.isFinite(activeTimer.paused_accumulated_ms) && activeTimer.paused_accumulated_ms > 0
+        ? activeTimer.paused_accumulated_ms
+        : 0;
     setDisplayElapsedMs(pausedMs);
     setDisplayRemainingMs(
       activeTimer.mode === 'pomodoro'
@@ -505,6 +551,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     activeTimer.mode,
     activeTimer.pomodoro_phase,
     activeTimer.phase_target_ms,
+    handlePomodoroPhaseComplete,
   ]);
 
   // Manage Screen Wake Lock while enabled and timer is running
@@ -550,6 +597,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Timer actions
   const startTimer = useCallback(async () => {
+    // Unlock Web Audio API synchronously inside the user gesture for reliable Pomodoro chimes
+    unlockAudioContext();
     setPomodoroPhaseCompleted(false);
     const targetMs =
       activeTimer.mode === 'pomodoro'
@@ -818,12 +867,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const startupAutoSyncRanRef = useRef(false);
   useEffect(() => {
     if (!githubConfigHydrated || startupAutoSyncRanRef.current) return;
-    startupAutoSyncRanRef.current = true;
 
-    if (!autoSyncEnabled || !isGitHubConfigured(githubConfig)) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (!autoSyncEnabled || !isGitHubConfigured(githubConfig)) {
+      startupAutoSyncRanRef.current = true;
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      startupAutoSyncRanRef.current = true;
+      return;
+    }
 
     const timerId = setTimeout(() => {
+      if (startupAutoSyncRanRef.current) return;
+      startupAutoSyncRanRef.current = true;
       void triggerSync({ silent: true, configOverride: githubConfig });
     }, 350);
     return () => clearTimeout(timerId);

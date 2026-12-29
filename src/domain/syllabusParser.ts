@@ -61,7 +61,7 @@ export function extractSyllabusCodeAndName(rawSegment: string): {
   name: string;
 } {
   const cleaned = rawSegment.trim().replace(/^[-*•]+\s+/, '').trim();
-  const match = cleaned.match(/^(\d+(?:\.\d+)*)(?:\.?)\s*(?:[-–—:.)]\s*)?(.+)$/);
+  const match = cleaned.match(/^(\d+(?:\.\d+)*)(?:\.?\s*[-–—:)]\s*|\.\s+|\s+)(.+)$/);
 
   if (match) {
     const code = match[1].replace(/\.$/, '');
@@ -174,6 +174,7 @@ function detectSpaceIndentUnit(rawLines: readonly string[]): number {
     let spaces = 0;
     for (let i = 0; i < line.length; i += 1) {
       if (line[i] === ' ') spaces += 1;
+      else if (line[i] === '\t') continue;
       else break;
     }
     if (spaces > 0 && spaces < minPositiveSpaces) {
@@ -319,8 +320,11 @@ export function parseSyllabusText(
       ? getOrCreateSubject(selectedSubject.name, selectedSubject)
       : null;
 
-    // Stack of { level, node }
-    const stack: Array<{ level: number; node: InternalTopicBuilder }> = [];
+    // Base indent for the current subject's root topics (auto-detected per subject when !selectedSubject)
+    let subjectBaseIndent: number | null = selectedSubject ? 0 : null;
+
+    // Stack of { indentLevel, node } storing original indent level so skipped-level siblings stay siblings
+    const stack: Array<{ indentLevel: number; node: InternalTopicBuilder }> = [];
     // Track seen nodes by syllabusCode within current subject to support flat dotted numbering (e.g. 1 / 1.1 / 1.1.1)
     let codeNodeMap = new Map<string, InternalTopicBuilder>();
 
@@ -337,6 +341,7 @@ export function parseSyllabusText(
           const subjectTitle = trimmed.replace(/^#+\s*/, '').replace(/:$/, '').trim();
           if (subjectTitle.length > 0) {
             currentSubject = getOrCreateSubject(subjectTitle);
+            subjectBaseIndent = null;
             stack.length = 0;
             codeNodeMap = new Map();
             continue;
@@ -346,15 +351,21 @@ export function parseSyllabusText(
 
       if (!currentSubject) {
         currentSubject = getOrCreateSubject('Geral');
+        subjectBaseIndent = 0;
         warnings.push('Nenhuma disciplina detectada; itens agrupados em "Geral".');
       }
 
-      const effectiveIndent = !selectedSubject && indentLevel > 0 ? indentLevel - 1 : indentLevel;
+      if (subjectBaseIndent === null) {
+        subjectBaseIndent = indentLevel;
+      }
+
+      const effectiveIndent = Math.max(0, indentLevel - subjectBaseIndent);
       const { syllabusCode, name } = extractSyllabusCodeAndName(trimmed);
       if (!name) continue;
 
       let parent: InternalTopicBuilder | null = null;
-      let resolvedLevel = effectiveIndent;
+      let resolvedDepth = 0;
+      let matchedViaCode = false;
 
       // Support flat dotted numbering (e.g. "1.2.1 Licitações" under "1.2") when indent is 0
       if (effectiveIndent === 0 && syllabusCode && syllabusCode.includes('.')) {
@@ -364,27 +375,29 @@ export function parseSyllabusText(
           const foundParent = codeNodeMap.get(candidateCode);
           if (foundParent) {
             parent = foundParent;
-            resolvedLevel = foundParent.depth + 1;
+            resolvedDepth = foundParent.depth + 1;
+            matchedViaCode = true;
             break;
           }
         }
       }
 
-      if (parent === null) {
-        while (stack.length > 0 && stack[stack.length - 1].level >= effectiveIndent) {
+      if (!matchedViaCode) {
+        while (stack.length > 0 && stack[stack.length - 1].indentLevel >= effectiveIndent) {
           stack.pop();
         }
         parent = stack.length > 0 ? stack[stack.length - 1].node : null;
-        resolvedLevel = parent ? parent.depth + 1 : 0;
+        resolvedDepth = parent ? parent.depth + 1 : 0;
       }
 
-      const node = getOrCreateTopic(currentSubject, parent, name, syllabusCode, resolvedLevel);
+      const node = getOrCreateTopic(currentSubject, parent, name, syllabusCode, resolvedDepth);
 
-      // Update stack to reflect actual ancestry
-      while (stack.length > 0 && stack[stack.length - 1].level >= resolvedLevel) {
+      // Update stack keeping original effectiveIndent (or resolvedDepth when nested purely by dotted code)
+      const stackKey = matchedViaCode ? resolvedDepth : effectiveIndent;
+      while (stack.length > 0 && stack[stack.length - 1].indentLevel >= stackKey) {
         stack.pop();
       }
-      stack.push({ level: resolvedLevel, node });
+      stack.push({ indentLevel: stackKey, node });
 
       if (syllabusCode) {
         codeNodeMap.set(syllabusCode, node);

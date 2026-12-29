@@ -9,6 +9,7 @@ import { getStartOfIsoWeekLocal } from './dashboard';
 import {
   calculateQuestionMetrics,
   extractSessionQuestions,
+  sanitizeDurationSeconds,
   type QuestionMetrics,
 } from './metrics';
 import { addLocalDays, toLocalDateKey } from './streak';
@@ -143,10 +144,10 @@ export function computeTopicHeatmap(
     if (options.examId !== 'all' && session.exam_id !== options.examId) continue;
     if (options.subjectId !== 'all' && session.subject_id !== options.subjectId) continue;
 
+    const safeSessionDuration = sanitizeDurationSeconds(session.duration_seconds);
     subjectTotalSeconds.set(
       session.subject_id,
-      (subjectTotalSeconds.get(session.subject_id) ?? 0) +
-        Math.max(0, session.duration_seconds),
+      (subjectTotalSeconds.get(session.subject_id) ?? 0) + safeSessionDuration,
     );
 
     if (session.questions_mode === 'aggregate') {
@@ -163,8 +164,7 @@ export function computeTopicHeatmap(
     }
 
     if (session.topic_entries.length > 0) {
-      const perEntryFallbackSeconds =
-        Math.max(0, session.duration_seconds) / session.topic_entries.length;
+      const perEntryFallbackSeconds = safeSessionDuration / session.topic_entries.length;
 
       for (const entry of session.topic_entries) {
         const cur = ownStats.get(entry.topic_id) ?? {
@@ -177,7 +177,7 @@ export function computeTopicHeatmap(
 
         cur.seconds +=
           entry.duration_seconds !== undefined
-            ? Math.max(0, entry.duration_seconds)
+            ? sanitizeDurationSeconds(entry.duration_seconds)
             : perEntryFallbackSeconds;
         cur.lastStudiedAtUtc = maxIso(cur.lastStudiedAtUtc, session.started_at_utc);
 
@@ -251,9 +251,11 @@ export function computeTopicHeatmap(
       allowedTopicIds = new Set<string>();
       for (const topic of subjectAllTopics) {
         if (examLinkByTopicId.has(topic.id)) {
-          // Include topic and its ancestor chain so tree remains coherent
+          // Include topic and its ancestor chain with cycle protection so tree remains coherent
           let cursor: Topic | undefined = topic;
-          while (cursor) {
+          const seenAncestors = new Set<string>();
+          while (cursor && !seenAncestors.has(cursor.id)) {
+            seenAncestors.add(cursor.id);
             allowedTopicIds.add(cursor.id);
             cursor = cursor.parent_topic_id ? topicById.get(cursor.parent_topic_id) : undefined;
           }
@@ -272,7 +274,7 @@ export function computeTopicHeatmap(
     const byParent = new Map<string | null, Topic[]>();
     for (const t of visibleTopics) {
       const parentKey =
-        t.parent_topic_id && allowedTopicIds.has(t.parent_topic_id)
+        t.parent_topic_id && t.parent_topic_id !== t.id && allowedTopicIds.has(t.parent_topic_id)
           ? t.parent_topic_id
           : null;
       const list = byParent.get(parentKey) ?? [];
@@ -280,10 +282,16 @@ export function computeTopicHeatmap(
       byParent.set(parentKey, list);
     }
 
-    const buildNode = (topic: Topic, depth: number): HeatmapTopicNode => {
-      const children = (byParent.get(topic.id) ?? []).map((child) =>
-        buildNode(child, depth + 1),
-      );
+    const builtIds = new Set<string>();
+
+    const buildNode = (topic: Topic, depth: number, pathVisited: Set<string>): HeatmapTopicNode => {
+      builtIds.add(topic.id);
+      const nextVisited = new Set(pathVisited);
+      nextVisited.add(topic.id);
+
+      const children = (byParent.get(topic.id) ?? [])
+        .filter((child) => !nextVisited.has(child.id))
+        .map((child) => buildNode(child, depth + 1, nextVisited));
 
       const direct = ownStats.get(topic.id) ?? {
         seconds: 0,
@@ -347,7 +355,13 @@ export function computeTopicHeatmap(
       };
     };
 
-    const rawRoots = (byParent.get(null) ?? []).map((t) => buildNode(t, 0));
+    const rawRoots = (byParent.get(null) ?? []).map((t) => buildNode(t, 0, new Set()));
+    // Recover any disconnected cyclic topics as safe roots so they never disappear or loop forever
+    for (const t of visibleTopics) {
+      if (!builtIds.has(t.id)) {
+        rawRoots.push(buildNode(t, 0, new Set()));
+      }
+    }
 
     // Apply minQuestions filter keeping ancestor nodes when descendants match
     const filterByMinQuestions = (nodes: HeatmapTopicNode[]): HeatmapTopicNode[] => {
@@ -550,7 +564,7 @@ export function computeTemporalEvolution(
     const bucket = buckets.get(key);
     if (!bucket) continue;
 
-    bucket.seconds += Math.max(0, session.duration_seconds);
+    bucket.seconds += sanitizeDurationSeconds(session.duration_seconds);
     const q = extractSessionQuestions(session);
     bucket.correct += q.correct;
     bucket.wrong += q.wrong;

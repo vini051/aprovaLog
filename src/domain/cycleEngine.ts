@@ -82,7 +82,10 @@ export function evaluateStudyCycle(
   });
 
   const roundStartMs = Date.parse(cycle.round_started_at_utc);
-  const windowDays = Math.max(0, Math.floor(cycle.deficit_window_days));
+  const windowDays =
+    Number.isFinite(cycle.deficit_window_days) && cycle.deficit_window_days > 0
+      ? Math.floor(cycle.deficit_window_days)
+      : 0;
   const windowStartMs =
     windowDays > 0
       ? referenceDate.getTime() - windowDays * 24 * 60 * 60 * 1000
@@ -100,7 +103,11 @@ export function evaluateStudyCycle(
     const startedMs = Date.parse(session.started_at_utc);
     if (Number.isNaN(startedMs)) continue;
 
-    const mins = Math.max(0, session.duration_seconds) / 60;
+    const safeDuration =
+      Number.isFinite(session.duration_seconds) && session.duration_seconds > 0
+        ? session.duration_seconds
+        : 0;
+    const mins = safeDuration / 60;
 
     if (!Number.isNaN(roundStartMs) && startedMs >= roundStartMs) {
       roundMinutesBySubject.set(
@@ -118,8 +125,11 @@ export function evaluateStudyCycle(
     }
   }
 
+  const sanitizeTarget = (raw: number): number =>
+    Number.isFinite(raw) && raw > 0 ? raw : 0;
+
   const totalTargetMinutes = activeItems.reduce(
-    (sum, item) => sum + Math.max(0, item.target_minutes),
+    (sum, item) => sum + sanitizeTarget(item.target_minutes),
     0,
   );
 
@@ -128,7 +138,7 @@ export function evaluateStudyCycle(
 
   const evaluatedItems: EvaluatedCycleItem[] = activeItems.map((item) => {
     const subj = subjectMap.get(item.subject_id) ?? null;
-    const target = Math.max(0, item.target_minutes);
+    const target = sanitizeTarget(item.target_minutes);
 
     // Rounds mode calculation
     const availableForSubject = remainingBudgetBySubject.get(item.subject_id) ?? 0;
@@ -144,7 +154,7 @@ export function evaluateStudyCycle(
     }
 
     const remainingMinutes = Math.max(0, target - roundStudiedMinutes);
-    const progressPct = target > 0 ? Math.min(100, (roundStudiedMinutes / target) * 100) : 100;
+    const progressPct = target > 0 ? Math.min(100, (roundStudiedMinutes / target) * 100) : 0;
 
     // Deficit mode calculation
     const targetPct = totalTargetMinutes > 0 ? (target / totalTargetMinutes) * 100 : 0;
@@ -172,7 +182,7 @@ export function evaluateStudyCycle(
   });
 
   const totalRoundStudiedCappedMinutes = evaluatedItems.reduce(
-    (sum, row) => sum + Math.min(row.item.target_minutes, row.roundStudiedMinutes),
+    (sum, row) => sum + Math.min(sanitizeTarget(row.item.target_minutes), row.roundStudiedMinutes),
     0,
   );
   const roundOverallProgressPct =
@@ -181,12 +191,14 @@ export function evaluateStudyCycle(
       : 0;
 
   const isRoundCompleted =
-    evaluatedItems.length > 0 && evaluatedItems.every((row) => row.remainingMinutes <= EPSILON);
+    evaluatedItems.length > 0 &&
+    totalTargetMinutes > 0 &&
+    evaluatedItems.every((row) => row.remainingMinutes <= EPSILON);
 
   let suggestedNext: EvaluatedCycleItem | null = null;
   let suggestedReason: string | null = null;
 
-  if (evaluatedItems.length > 0) {
+  if (evaluatedItems.length > 0 && totalTargetMinutes > 0) {
     if (cycle.mode === 'rounds') {
       suggestedNext =
         evaluatedItems.find((row) => row.remainingMinutes > EPSILON) ?? null;
