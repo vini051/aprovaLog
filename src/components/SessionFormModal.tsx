@@ -22,6 +22,7 @@ import {
   type TopicEntry,
 } from '../types/domain';
 import { useAppContext, type SessionModalDraft } from './AppContext';
+import { ModalBackdrop } from './ModalBackdrop';
 import { TopicTreeSelector } from './TopicTreeSelector';
 
 function toLocalDateTimeInputValue(isoUtc: string): string {
@@ -545,11 +546,10 @@ export function SessionFormModal() {
         : 'Lançamento Manual Retroativo';
 
   return (
-    <div
+    <ModalBackdrop
+      onClose={closeSessionModal}
+      ariaLabelledBy="session-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="session-modal-title"
     >
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-5 py-4">
@@ -1045,6 +1045,6 @@ export function SessionFormModal() {
           </div>
         </form>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

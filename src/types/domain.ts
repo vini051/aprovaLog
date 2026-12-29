@@ -344,12 +344,38 @@ export const SUBJECT_COLOR_PALETTE: readonly string[] = [
   '#0ea5e9', // sky
   '#f59e0b', // amber
   '#f43f5e', // rose
+  '#8b5cf6', // violet
+  '#ef4444', // red
   '#14b8a6', // teal
   '#3b82f6', // blue
-  '#eab308', // yellow
-  '#ef4444', // red
-  '#22c55e', // green
-  '#06b6d4', // cyan
   '#f97316', // orange
+  '#ec4899', // pink
+  '#84cc16', // lime
+  '#6366f1', // indigo
+  '#eab308', // yellow
+  '#06b6d4', // cyan
+  '#a855f7', // purple
+  '#22c55e', // green
+  '#d946ef', // fuchsia
+  '#fb7185', // rose-light
+  '#0284c7', // sky-deep
   '#64748b', // slate
 ];
+
+/**
+ * Picks the first hex color from `SUBJECT_COLOR_PALETTE` not yet used by any active
+ * (`!is_archived && deleted_at === null`) subject; rotates once all 20 are in use.
+ */
+export function pickNextUnusedSubjectColor(
+  subjects: readonly Pick<Subject, 'color_hex' | 'is_archived' | 'deleted_at'>[],
+  rotationOffset = 0,
+): string {
+  const active = subjects.filter((s) => s.deleted_at === null && !s.is_archived);
+  const used = new Set(active.map((s) => s.color_hex.trim().toLowerCase()));
+  const firstUnused = SUBJECT_COLOR_PALETTE.find((hex) => !used.has(hex.toLowerCase()));
+  if (firstUnused) {
+    return firstUnused;
+  }
+  const idx = Math.abs(active.length + rotationOffset) % SUBJECT_COLOR_PALETTE.length;
+  return SUBJECT_COLOR_PALETTE[idx];
+}

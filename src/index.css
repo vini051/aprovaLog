@@ -26,6 +26,7 @@
     --chart-tooltip-muted: #475569;
     --chart-line-gross: #059669;
     --chart-line-net: #0284c7;
+    --chart-other: #94a3b8;
 
     /* Topic Heatmap cell tokens (Light Mode) */
     --heat-empty-bg: #f1f5f9;
@@ -71,6 +72,7 @@
     --chart-tooltip-muted: #a1a1aa;
     --chart-line-gross: #10b981;
     --chart-line-net: #38bdf8;
+    --chart-other: #64748b;
 
     /* Topic Heatmap cell tokens (Dark Mode) */
     --heat-empty-bg: rgba(24, 24, 27, 0.7);

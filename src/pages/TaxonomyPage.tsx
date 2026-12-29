@@ -33,6 +33,7 @@ import {
   updateTopic,
 } from '../db/repositories';
 import {
+  pickNextUnusedSubjectColor,
   SCORING_MODE_LABELS,
   SUBJECT_COLOR_PALETTE,
   type Exam,
@@ -46,6 +47,16 @@ import { BulkImportModal } from '../components/BulkImportModal';
 import { useAppContext } from '../components/AppContext';
 
 type SubTab = 'subjects' | 'exams';
+
+function isLightHexColor(hex: string): boolean {
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return true;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  // Perceived luminance (ITU-R BT.601)
+  return 0.299 * r + 0.587 * g + 0.114 * b > 155;
+}
 
 function daysUntilDate(dateStr: string | null): number | null {
   if (!dateStr) return null;
@@ -173,7 +184,7 @@ export function TaxonomyPage() {
     setEditingSubject(null);
     setSubjName('');
     setSubjShort('');
-    setSubjColor(SUBJECT_COLOR_PALETTE[subjects.length % SUBJECT_COLOR_PALETTE.length]);
+    setSubjColor(pickNextUnusedSubjectColor(subjects));
     setShowSubjectForm(true);
   };
 
@@ -598,22 +609,81 @@ export function TaxonomyPage() {
                   className="w-full rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2 text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
                 />
                 <div>
-                  <span className="mb-1.5 block text-[11px] text-slate-500 dark:text-zinc-500">Cor da Disciplina</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SUBJECT_COLOR_PALETTE.map((hex) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        onClick={() => setSubjColor(hex)}
-                        aria-label={`Cor ${hex}`}
-                        className={`flex h-6 w-6 items-center justify-center rounded-full transition ${
-                          subjColor === hex ? 'ring-2 ring-slate-900 dark:ring-zinc-100 ring-offset-2 ring-offset-white dark:ring-offset-zinc-950' : ''
-                        }`}
-                        style={{ backgroundColor: hex }}
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="text-[11px] text-slate-500 dark:text-zinc-500">
+                      Cor da Disciplina
+                    </span>
+                    <span className="font-mono-tabular text-[10px] text-slate-400 uppercase dark:text-zinc-500">
+                      {subjColor}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {SUBJECT_COLOR_PALETTE.map((hex) => {
+                      const isSelected = subjColor.toLowerCase() === hex.toLowerCase();
+                      return (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() => setSubjColor(hex)}
+                          aria-label={`Cor ${hex}`}
+                          aria-pressed={isSelected}
+                          className={`flex h-6 w-6 items-center justify-center rounded-full transition ${
+                            isSelected
+                              ? 'ring-2 ring-slate-900 ring-offset-2 ring-offset-white dark:ring-zinc-100 dark:ring-offset-zinc-950'
+                              : 'hover:scale-110'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        >
+                          {isSelected && (
+                            <Check
+                              className={`h-3.5 w-3.5 ${
+                                isLightHexColor(hex) ? 'text-zinc-950' : 'text-white'
+                              }`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+
+                    {/* Custom color swatch if user picked a hex outside the 20-color palette */}
+                    {!SUBJECT_COLOR_PALETTE.some(
+                      (c) => c.toLowerCase() === subjColor.trim().toLowerCase(),
+                    ) && (
+                      <label
+                        title={`Cor personalizada selecionada (${subjColor}) — clique para alterar`}
+                        className="relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full ring-2 ring-slate-900 ring-offset-2 ring-offset-white transition dark:ring-zinc-100 dark:ring-offset-zinc-950"
+                        style={{ backgroundColor: subjColor }}
                       >
-                        {subjColor === hex && <Check className="h-3.5 w-3.5 text-zinc-950" />}
-                      </button>
-                    ))}
+                        <Check
+                          className={`h-3.5 w-3.5 ${
+                            isLightHexColor(subjColor) ? 'text-zinc-950' : 'text-white'
+                          }`}
+                        />
+                        <input
+                          type="color"
+                          aria-label="Alterar cor personalizada"
+                          value={/^#[0-9a-fA-F]{6}$/.test(subjColor) ? subjColor : '#10b981'}
+                          onChange={(e) => setSubjColor(e.target.value.toLowerCase())}
+                          className="sr-only"
+                        />
+                      </label>
+                    )}
+
+                    {/* Discrete '+' custom color picker trigger */}
+                    <label
+                      title="Escolher cor personalizada"
+                      className="relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-dashed border-slate-400 bg-slate-100 text-slate-600 transition hover:border-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <input
+                        id="input-subject-custom-color"
+                        type="color"
+                        aria-label="Escolher cor personalizada"
+                        value={/^#[0-9a-fA-F]{6}$/.test(subjColor) ? subjColor : '#10b981'}
+                        onChange={(e) => setSubjColor(e.target.value.toLowerCase())}
+                        className="sr-only"
+                      />
+                    </label>
                   </div>
                 </div>
                 <div className="flex justify-end gap-2 pt-1">

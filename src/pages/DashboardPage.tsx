@@ -14,6 +14,7 @@ import {
   ArrowRight,
   BarChart3,
   CalendarDays,
+  CalendarRange,
   CheckCircle2,
   Clock,
   Flame,
@@ -40,12 +41,13 @@ import type { NavTab } from '../types/navigation';
 import { useAppContext } from '../components/AppContext';
 import { TopicHeatmapTab } from '../components/TopicHeatmapTab';
 import { TemporalEvolutionTab } from '../components/TemporalEvolutionTab';
+import { TimelineTab } from '../components/TimelineTab';
 
 interface DashboardPageProps {
   onNavigate: (tab: NavTab) => void;
 }
 
-type DashboardSubTab = 'overview' | 'heatmap' | 'evolution';
+type DashboardSubTab = 'overview' | 'timeline' | 'heatmap' | 'evolution';
 
 function accuracyColorClass(pct: number | null): string {
   if (pct === null) return 'text-slate-400 dark:text-zinc-500';
@@ -204,6 +206,21 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         >
           <BarChart3 className="h-3.5 w-3.5" />
           Visão Geral
+        </button>
+        <button
+          id="dashboard-tab-timeline"
+          role="tab"
+          aria-selected={subTab === 'timeline'}
+          type="button"
+          onClick={() => setSubTab('timeline')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
+            subTab === 'timeline'
+              ? 'bg-white text-slate-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
+              : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+          }`}
+        >
+          <CalendarRange className="h-3.5 w-3.5" />
+          Linha do Tempo
         </button>
         <button
           id="dashboard-tab-heatmap"
@@ -647,7 +664,17 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         </>
       )}
 
-      {/* TAB 2: MAPA DE CALOR (Phase 2) */}
+      {/* TAB 2: LINHA DO TEMPO (Jornada de Longo Prazo) */}
+      {subTab === 'timeline' && (
+        <TimelineTab
+          selectedExamId={effectiveExamId}
+          subjects={subjects}
+          topics={topics}
+          sessions={allSessions}
+        />
+      )}
+
+      {/* TAB 3: MAPA DE CALOR (Phase 2) */}
       {subTab === 'heatmap' && (
         <TopicHeatmapTab
           selectedExamId={effectiveExamId}

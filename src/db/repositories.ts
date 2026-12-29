@@ -4,6 +4,7 @@ import {
   DEFAULT_APP_SETTINGS,
   SUBJECT_COLOR_PALETTE,
   normalizeAppSettings,
+  pickNextUnusedSubjectColor,
   type ActiveTimer,
   type CycleItem,
   type Exam,
@@ -1140,25 +1141,29 @@ export async function applyBulkSyllabusImport(
   let linkedExamTopics = 0;
 
   await db.transaction('rw', [db.subjects, db.topics, db.exam_topics], async () => {
-    const existingSubjectsCount = await db.subjects.count();
-    let colorCursor = existingSubjectsCount;
+    const trackedSubjects = await db.subjects
+      .filter((s) => s.deleted_at === null && !s.is_archived)
+      .toArray();
+    let rotationOffset = 0;
 
     for (const subjNode of parsed.subjects) {
       let subjectId = subjNode.existingSubjectId;
       if (!subjectId) {
         const ts = nowUtcIso();
         subjectId = createUuid();
+        const pickedColor = pickNextUnusedSubjectColor(trackedSubjects, rotationOffset);
         const subject: Subject = {
           id: subjectId,
           name: subjNode.name,
           short_name: deriveShortName(subjNode.name),
-          color_hex: SUBJECT_COLOR_PALETTE[colorCursor % SUBJECT_COLOR_PALETTE.length],
+          color_hex: pickedColor,
           is_archived: false,
           updated_at: ts,
           deleted_at: null,
           is_dirty: true,
         };
-        colorCursor += 1;
+        rotationOffset += 1;
+        trackedSubjects.push(subject);
         await db.subjects.put(subject);
         createdSubjects += 1;
       }

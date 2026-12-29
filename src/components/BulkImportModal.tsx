@@ -8,6 +8,7 @@ import {
 } from '../domain/syllabusParser';
 import type { Exam, Subject, Topic } from '../types/domain';
 import { useAppContext } from './AppContext';
+import { ModalBackdrop } from './ModalBackdrop';
 
 interface BulkImportModalProps {
   open: boolean;
@@ -135,11 +136,10 @@ export function BulkImportModal({
     ));
 
   return (
-    <div
+    <ModalBackdrop
+      onClose={onClose}
+      ariaLabelledBy="bulk-import-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="bulk-import-title"
     >
       <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-5 py-4">
@@ -369,6 +369,6 @@ export function BulkImportModal({
           </div>
         </div>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

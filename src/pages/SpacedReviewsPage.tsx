@@ -31,6 +31,7 @@ import { toLocalDateKey } from '../domain/streak';
 import type { SpacedReview, Topic } from '../types/domain';
 import type { NavTab } from '../types/navigation';
 import { useAppContext } from '../components/AppContext';
+import { ModalBackdrop } from '../components/ModalBackdrop';
 
 interface SpacedReviewsPageProps {
   onNavigate: (tab: NavTab) => void;
@@ -723,11 +724,10 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
 
       {/* Batch Reschedule Overdue Modal */}
       {batchModalOpen && (
-        <div
+        <ModalBackdrop
+          onClose={() => setBatchModalOpen(false)}
+          ariaLabelledBy="batch-reschedule-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="batch-reschedule-title"
         >
           <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-5 py-4">
@@ -824,7 +824,7 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   );
