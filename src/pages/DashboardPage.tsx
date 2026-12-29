@@ -1,0 +1,640 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  ArrowRight,
+  BarChart3,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  Flame,
+  Grid2x2,
+  PlusCircle,
+  Target,
+  TrendingUp,
+} from 'lucide-react';
+import { db } from '../db/db';
+import {
+  computeDailyHoursSeries,
+  computeDashboardKpis,
+  computeSubjectBreakdown,
+  filterActiveSessions,
+  type DashboardPeriodDays,
+} from '../domain/dashboard';
+import {
+  formatDurationCompact,
+  formatHoursDecimal,
+  formatPercent,
+} from '../domain/metrics';
+import type { ScoringView } from '../types/domain';
+import type { NavTab } from '../types/navigation';
+import { useAppContext } from '../components/AppContext';
+import { TopicHeatmapTab } from '../components/TopicHeatmapTab';
+import { TemporalEvolutionTab } from '../components/TemporalEvolutionTab';
+
+interface DashboardPageProps {
+  onNavigate: (tab: NavTab) => void;
+}
+
+type DashboardSubTab = 'overview' | 'heatmap' | 'evolution';
+
+function accuracyColorClass(pct: number | null): string {
+  if (pct === null) return 'text-zinc-500';
+  if (pct >= 80) return 'text-emerald-400';
+  if (pct >= 60) return 'text-amber-400';
+  return 'text-rose-400';
+}
+
+export function DashboardPage({ onNavigate }: DashboardPageProps) {
+  const { settings, openManualSessionModal } = useAppContext();
+
+  const [subTab, setSubTab] = useState<DashboardSubTab>('overview');
+  const [selectedExamId, setSelectedExamId] = useState<string | 'all'>('all');
+  const [scoringView, setScoringView] = useState<ScoringView>(settings.default_scoring_view);
+  const [periodDays, setPeriodDays] = useState<DashboardPeriodDays>(14);
+
+  useEffect(() => {
+    setScoringView(settings.default_scoring_view);
+  }, [settings.default_scoring_view]);
+
+  const exams =
+    useLiveQuery(() => db.exams.filter((e) => e.deleted_at === null).toArray(), [], []) ?? [];
+  const subjects =
+    useLiveQuery(() => db.subjects.filter((s) => s.deleted_at === null).toArray(), [], []) ?? [];
+  const topics =
+    useLiveQuery(() => db.topics.filter((t) => t.deleted_at === null).toArray(), [], []) ?? [];
+  const examTopics =
+    useLiveQuery(() => db.exam_topics.filter((et) => et.deleted_at === null).toArray(), [], []) ??
+    [];
+  const allSessions =
+    useLiveQuery(
+      () => db.study_sessions.filter((s) => s.deleted_at === null).toArray(),
+      [],
+      [],
+    ) ?? [];
+
+  const filteredSessions = useMemo(
+    () => filterActiveSessions(allSessions, selectedExamId),
+    [allSessions, selectedExamId],
+  );
+
+  const kpis = useMemo(
+    () => computeDashboardKpis(filteredSessions, settings, periodDays),
+    [filteredSessions, settings, periodDays],
+  );
+
+  const dailySeries = useMemo(
+    () => computeDailyHoursSeries(filteredSessions, periodDays),
+    [filteredSessions, periodDays],
+  );
+
+  const subjectBreakdown = useMemo(
+    () => computeSubjectBreakdown(filteredSessions, subjects),
+    [filteredSessions, subjects],
+  );
+
+  const consolidatedRate =
+    scoringView === 'gross'
+      ? kpis.periodQuestions.grossPercent
+      : kpis.periodQuestions.netPercent;
+
+  const weekGoalProgressClamped = Math.min(100, Math.max(0, kpis.weekGoalProgressPercent));
+
+  const hasAnyData = allSessions.length > 0 || subjects.length > 0;
+
+  return (
+    <div className="space-y-6">
+      {/* Header + Global Controls */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">Dashboard</h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            Visão consolidada de horas líquidas, pontos fracos por tópico e evolução temporal.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Global Exam Filter */}
+          <select
+            id="dashboard-exam-filter"
+            aria-label="Filtrar por edital"
+            value={selectedExamId}
+            onChange={(e) => setSelectedExamId(e.target.value)}
+            className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 focus:border-emerald-500 focus:outline-none"
+          >
+            <option value="all">Todos os Editais</option>
+            {exams.map((exam) => (
+              <option key={exam.id} value={exam.id}>
+                {exam.name}
+                {exam.board ? ` (${exam.board})` : ''}
+              </option>
+            ))}
+          </select>
+
+          {/* Global Gross vs Net Metric Selector */}
+          <div
+            role="group"
+            aria-label="Métrica de questões"
+            className="inline-flex rounded-xl border border-zinc-800 bg-zinc-900 p-0.5 text-xs"
+          >
+            <button
+              id="metric-toggle-gross"
+              type="button"
+              onClick={() => setScoringView('gross')}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                scoringView === 'gross'
+                  ? 'bg-zinc-800 text-zinc-50'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              % Bruto
+            </button>
+            <button
+              id="metric-toggle-net"
+              type="button"
+              onClick={() => setScoringView('net')}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                scoringView === 'net'
+                  ? 'bg-zinc-800 text-zinc-50'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              % Líquido
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Internal Dashboard Tabs (Fase 2) */}
+      <div
+        role="tablist"
+        aria-label="Visualizações do Dashboard"
+        className="inline-flex flex-wrap rounded-xl border border-zinc-800 bg-zinc-900 p-1 text-xs"
+      >
+        <button
+          id="dashboard-tab-overview"
+          role="tab"
+          aria-selected={subTab === 'overview'}
+          type="button"
+          onClick={() => setSubTab('overview')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
+            subTab === 'overview'
+              ? 'bg-zinc-800 text-zinc-50'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <BarChart3 className="h-3.5 w-3.5" />
+          Visão Geral
+        </button>
+        <button
+          id="dashboard-tab-heatmap"
+          role="tab"
+          aria-selected={subTab === 'heatmap'}
+          type="button"
+          onClick={() => setSubTab('heatmap')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
+            subTab === 'heatmap'
+              ? 'bg-zinc-800 text-zinc-50'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <Grid2x2 className="h-3.5 w-3.5" />
+          Mapa de Calor
+        </button>
+        <button
+          id="dashboard-tab-evolution"
+          role="tab"
+          aria-selected={subTab === 'evolution'}
+          type="button"
+          onClick={() => setSubTab('evolution')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-medium transition ${
+            subTab === 'evolution'
+              ? 'bg-zinc-800 text-zinc-50'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <TrendingUp className="h-3.5 w-3.5" />
+          Evolução
+        </button>
+      </div>
+
+      {/* TAB 1: VISÃO GERAL (Phase 1 Intact) */}
+      {subTab === 'overview' && (
+        <>
+          {!hasAnyData && (
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-base font-semibold text-zinc-100">
+                    Comece estruturando seu plano de estudos
+                  </h2>
+                  <p className="mt-1 max-w-xl text-sm text-zinc-400">
+                    Cadastre suas disciplinas ou importe um edital completo em massa, depois cronometre suas sessões ou registre estudos retroativos. Tudo fica salvo localmente no IndexedDB.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('taxonomy')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
+                  >
+                    Editais & Matérias
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openManualSessionModal()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+                  >
+                    <PlusCircle className="h-3.5 w-3.5" />
+                    Lançar Sessão
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* KPI Cards */}
+          <section
+            aria-label="Indicadores principais"
+            className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-5"
+          >
+            <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+                <span>Hoje</span>
+                <Clock className="h-4 w-4 text-zinc-500" />
+              </div>
+              <div className="mt-2.5 text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+                {formatDurationCompact(kpis.todaySeconds)}
+              </div>
+              <div className="mt-1.5 text-xs text-zinc-500 tabular-nums">
+                {formatHoursDecimal(kpis.todaySeconds)} líquidas
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+                <span>Esta Semana</span>
+                <Target className="h-4 w-4 text-emerald-400" />
+              </div>
+              <div className="mt-2.5 flex items-baseline justify-between gap-2">
+                <span className="text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+                  {formatDurationCompact(kpis.weekSeconds)}
+                </span>
+                <span className="text-xs font-semibold text-emerald-400 tabular-nums">
+                  {Math.round(kpis.weekGoalProgressPercent)}%
+                </span>
+              </div>
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                  style={{ width: `${weekGoalProgressClamped}%` }}
+                />
+              </div>
+              <div className="mt-1.5 text-[11px] text-zinc-500 tabular-nums">
+                Meta: {formatDurationCompact(kpis.weekGoalMinutes * 60)}/sem
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+                <span>Este Mês</span>
+                <CalendarDays className="h-4 w-4 text-zinc-500" />
+              </div>
+              <div className="mt-2.5 text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+                {formatDurationCompact(kpis.monthSeconds)}
+              </div>
+              <div className="mt-1.5 text-xs text-zinc-500 tabular-nums">
+                {formatHoursDecimal(kpis.monthSeconds)} acumuladas
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+                <span>Constância</span>
+                <Flame
+                  className={`h-4 w-4 ${
+                    kpis.streak.currentStreak > 0 ? 'text-amber-400' : 'text-zinc-600'
+                  }`}
+                />
+              </div>
+              <div className="mt-2.5 flex items-baseline gap-1.5">
+                <span className="text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+                  {kpis.streak.currentStreak}
+                </span>
+                <span className="text-xs font-medium text-zinc-400">
+                  {kpis.streak.currentStreak === 1 ? 'dia' : 'dias'}
+                </span>
+              </div>
+              <div className="mt-1.5 text-xs text-zinc-500 tabular-nums">
+                Recorde: {kpis.streak.longestStreak}d •{' '}
+                {kpis.streak.studiedToday ? 'Estudou hoje' : 'Pendente hoje'}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4 sm:col-span-2 xl:col-span-1">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+                <span>Questões ({periodDays}d)</span>
+                <CheckCircle2 className="h-4 w-4 text-sky-400" />
+              </div>
+              <div className="mt-2.5 flex items-baseline justify-between gap-2">
+                <span className="text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+                  {kpis.periodQuestions.total}
+                </span>
+                <span
+                  className={`text-sm font-semibold tabular-nums ${accuracyColorClass(consolidatedRate)}`}
+                >
+                  {formatPercent(consolidatedRate)}
+                </span>
+              </div>
+              <div className="mt-1.5 text-xs text-zinc-500 tabular-nums">
+                {kpis.periodQuestions.total > 0
+                  ? `${kpis.periodQuestions.correct}C / ${kpis.periodQuestions.wrong}E / ${kpis.periodQuestions.blank}B (${
+                      scoringView === 'gross' ? 'Bruto' : 'Líq.'
+                    })`
+                  : 'Sem questões no período'}
+              </div>
+            </div>
+          </section>
+
+          {/* Daily Net Hours Bar Chart */}
+          <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-5">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-zinc-100">Horas Líquidas por Dia</h2>
+                <p className="mt-0.5 text-xs text-zinc-400 tabular-nums">
+                  Total nos últimos {periodDays} dias: {formatDurationCompact(kpis.periodSeconds)} ({kpis.periodSessionsCount}{' '}
+                  {kpis.periodSessionsCount === 1 ? 'sessão' : 'sessões'})
+                </p>
+              </div>
+              <div className="inline-flex rounded-xl border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
+                {([7, 14, 30] as const).map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => setPeriodDays(days)}
+                    className={`tabular-nums rounded-lg px-2.5 py-1 font-medium transition ${
+                      periodDays === days
+                        ? 'bg-zinc-800 text-zinc-50'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {days}d
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={dailySeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                  <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
+                  <XAxis
+                    dataKey="label"
+                    stroke="#71717a"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={false}
+                    interval={periodDays === 30 ? 3 : periodDays === 14 ? 1 : 0}
+                  />
+                  <YAxis
+                    stroke="#71717a"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v: number) => `${v}h`}
+                  />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(39, 39, 42, 0.45)' }}
+                    content={({ active, payload }) => {
+                      if (!active || !payload || payload.length === 0) return null;
+                      const point = payload[0].payload as (typeof dailySeries)[number];
+                      return (
+                        <div className="rounded-xl border border-zinc-700 bg-zinc-950/95 px-3 py-2 text-xs shadow-xl tabular-nums">
+                          <div className="font-semibold text-zinc-100">
+                            {point.weekday}, {point.label}
+                          </div>
+                          <div className="mt-1 text-emerald-400 font-medium">
+                            {formatDurationCompact(point.seconds)} ({point.hours.toFixed(2).replace('.', ',')}h)
+                          </div>
+                          <div className="text-zinc-400">
+                            {point.sessionsCount}{' '}
+                            {point.sessionsCount === 1 ? 'sessão' : 'sessões'}
+                          </div>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Bar dataKey="hours" radius={[6, 6, 0, 0]} maxBarSize={36}>
+                    {dailySeries.map((entry) => (
+                      <Cell
+                        key={entry.dateKey}
+                        fill={entry.seconds > 0 ? '#10b981' : '#27272a'}
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          {/* Performance & Hours by Subject */}
+          <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-zinc-100">
+                  Desempenho e Horas por Disciplina
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Tempo acumulado, volume de questões e taxas comparativas (% Bruto vs. % Líquido).
+                </p>
+              </div>
+              <span className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-zinc-400">
+                Destaque: {scoringView === 'gross' ? '% Bruto' : '% Líquido'}
+              </span>
+            </div>
+
+            {subjectBreakdown.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 p-8 text-center text-sm text-zinc-500">
+                Nenhuma sessão registrada para este filtro ainda.
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <div
+                  className="w-full"
+                  style={{ height: `${Math.max(150, subjectBreakdown.length * 42 + 24)}px` }}
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={subjectBreakdown}
+                      layout="vertical"
+                      margin={{ top: 4, right: 20, left: 10, bottom: 4 }}
+                    >
+                      <CartesianGrid stroke="#27272a" strokeDasharray="3 3" horizontal={false} />
+                      <XAxis
+                        type="number"
+                        stroke="#71717a"
+                        fontSize={11}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={(v: number) => `${v}h`}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="name"
+                        stroke="#d4d4d8"
+                        fontSize={12}
+                        width={135}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <Tooltip
+                        cursor={{ fill: 'rgba(39, 39, 42, 0.45)' }}
+                        content={({ active, payload }) => {
+                          if (!active || !payload || payload.length === 0) return null;
+                          const row = payload[0].payload as (typeof subjectBreakdown)[number];
+                          return (
+                            <div className="rounded-xl border border-zinc-700 bg-zinc-950/95 px-3 py-2 text-xs shadow-xl tabular-nums">
+                              <div className="font-semibold text-zinc-100">{row.name}</div>
+                              <div className="mt-1 text-zinc-300">
+                                Tempo: <strong>{formatDurationCompact(row.totalSeconds)}</strong>
+                              </div>
+                              {row.questions.total > 0 && (
+                                <div className="mt-0.5 text-zinc-400">
+                                  Questões: {row.questions.total} • Bruto:{' '}
+                                  {formatPercent(row.questions.grossPercent)} | Líq.:{' '}
+                                  {formatPercent(row.questions.netPercent)}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }}
+                      />
+                      <Bar dataKey="hours" radius={[0, 6, 6, 0]} barSize={20}>
+                        {subjectBreakdown.map((row) => (
+                          <Cell key={row.subjectId} fill={row.colorHex} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-zinc-800/80">
+                  <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-zinc-800 bg-zinc-950/80 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+                        <th className="px-4 py-3">Disciplina</th>
+                        <th className="px-4 py-3 text-right">Tempo</th>
+                        <th className="px-4 py-3 text-right">Sessões</th>
+                        <th className="px-4 py-3 text-right">Questões</th>
+                        <th
+                          className={`px-4 py-3 text-right ${
+                            scoringView === 'gross' ? 'text-zinc-100' : ''
+                          }`}
+                        >
+                          % Bruto
+                        </th>
+                        <th
+                          className={`px-4 py-3 text-right ${
+                            scoringView === 'net' ? 'text-zinc-100' : ''
+                          }`}
+                        >
+                          % Líquido
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/70 bg-zinc-950/30">
+                      {subjectBreakdown.map((row) => (
+                        <tr key={row.subjectId} className="transition hover:bg-zinc-900/60">
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2.5">
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: row.colorHex }}
+                              />
+                              <span className="font-medium text-zinc-100">{row.name}</span>
+                              <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
+                                {row.shortName}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right font-medium text-zinc-200 tabular-nums">
+                            {formatDurationCompact(row.totalSeconds)}
+                          </td>
+                          <td className="px-4 py-3 text-right text-zinc-400 tabular-nums">
+                            {row.sessionsCount}
+                          </td>
+                          <td className="px-4 py-3 text-right text-zinc-300 tabular-nums">
+                            {row.questions.total > 0 ? (
+                              <span>
+                                {row.questions.total}{' '}
+                                <span className="text-zinc-500">
+                                  ({row.questions.correct}C/{row.questions.wrong}E/{row.questions.blank}B)
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="text-zinc-600">—</span>
+                            )}
+                          </td>
+                          <td
+                            className={`px-4 py-3 text-right tabular-nums ${
+                              scoringView === 'gross'
+                                ? `font-semibold ${accuracyColorClass(row.questions.grossPercent)}`
+                                : 'text-zinc-400'
+                            }`}
+                          >
+                            {formatPercent(row.questions.grossPercent)}
+                          </td>
+                          <td
+                            className={`px-4 py-3 text-right tabular-nums ${
+                              scoringView === 'net'
+                                ? `font-semibold ${accuracyColorClass(row.questions.netPercent)}`
+                                : 'text-zinc-400'
+                            }`}
+                          >
+                            {formatPercent(row.questions.netPercent)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      {/* TAB 2: MAPA DE CALOR (Phase 2) */}
+      {subTab === 'heatmap' && (
+        <TopicHeatmapTab
+          selectedExamId={selectedExamId}
+          scoringView={scoringView}
+          subjects={subjects}
+          topics={topics}
+          examTopics={examTopics}
+          sessions={allSessions}
+          onNavigate={onNavigate}
+        />
+      )}
+
+      {/* TAB 3: EVOLUÇÃO TEMPORAL (Phase 2) */}
+      {subTab === 'evolution' && (
+        <TemporalEvolutionTab
+          selectedExamId={selectedExamId}
+          subjects={subjects}
+          sessions={allSessions}
+        />
+      )}
+    </div>
+  );
+}

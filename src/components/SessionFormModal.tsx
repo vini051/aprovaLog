@@ -1,0 +1,1022 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { CalendarClock, Check, Layers, ListTree, X } from 'lucide-react';
+import { db } from '../db/db';
+import {
+  applySessionReviewActions,
+  createStudySession,
+  updateStudySession,
+} from '../db/repositories';
+import { calculateQuestionMetrics, formatPercent } from '../domain/metrics';
+import {
+  buildInitialReviewPlan,
+  calculateNextReview,
+  extractTopicAccuracyFromSession,
+} from '../domain/reviewEngine';
+import { toLocalDateKey } from '../domain/streak';
+import {
+  STUDY_TYPE_LABELS,
+  type QuestionsMode,
+  type SpacedReview,
+  type StudyType,
+  type TopicEntry,
+} from '../types/domain';
+import { useAppContext } from './AppContext';
+import { TopicTreeSelector } from './TopicTreeSelector';
+
+function toLocalDateTimeInputValue(isoUtc: string): string {
+  const dt = new Date(isoUtc);
+  if (Number.isNaN(dt.getTime())) {
+    return toLocalDateTimeInputValue(new Date().toISOString());
+  }
+  const yyyy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const min = String(dt.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+}
+
+function secondsToHhMm(totalSeconds: number): { hours: string; minutes: string } {
+  const safe = Math.max(0, Math.round(totalSeconds / 60));
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return {
+    hours: String(h).padStart(2, '0'),
+    minutes: String(m).padStart(2, '0'),
+  };
+}
+
+function formatDateBr(dateKey: string): string {
+  const parts = dateKey.split('-');
+  if (parts.length !== 3) return dateKey;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+interface TopicQuestionDraft {
+  correct: number;
+  wrong: number;
+  blank: number;
+}
+
+const STUDY_TYPES = Object.keys(STUDY_TYPE_LABELS) as StudyType[];
+
+export function SessionFormModal() {
+  const {
+    settings,
+    sessionModalDraft,
+    closeSessionModal,
+    completeTimerAfterSave,
+    pushToast,
+  } = useAppContext();
+
+  const exams =
+    useLiveQuery(
+      () => db.exams.filter((e) => e.deleted_at === null).toArray(),
+      [],
+      [],
+    ) ?? [];
+  const subjects =
+    useLiveQuery(
+      () => db.subjects.filter((s) => s.deleted_at === null && !s.is_archived).toArray(),
+      [],
+      [],
+    ) ?? [];
+  const allTopics =
+    useLiveQuery(
+      () => db.topics.filter((t) => t.deleted_at === null).toArray(),
+      [],
+      [],
+    ) ?? [];
+  const allExamTopics =
+    useLiveQuery(
+      () => db.exam_topics.filter((et) => et.deleted_at === null).toArray(),
+      [],
+      [],
+    ) ?? [];
+  const pendingReviews =
+    useLiveQuery(
+      () =>
+        db.spaced_reviews
+          .filter((r) => r.deleted_at === null && r.status === 'pending')
+          .toArray(),
+      [],
+      [],
+    ) ?? [];
+
+  const [examId, setExamId] = useState<string>('');
+  const [subjectId, setSubjectId] = useState<string>('');
+  const [studyType, setStudyType] = useState<StudyType>('theory_pdf');
+  const [startedLocal, setStartedLocal] = useState<string>('');
+  const [durationHours, setDurationHours] = useState<string>('01');
+  const [durationMinutes, setDurationMinutes] = useState<string>('00');
+  const [pagesRead, setPagesRead] = useState<string>('');
+  const [notes, setNotes] = useState<string>('');
+
+  const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
+  const [questionsMode, setQuestionsMode] = useState<QuestionsMode>('by_topic');
+  const [topicQuestions, setTopicQuestions] = useState<Record<string, TopicQuestionDraft>>({});
+  const [aggCorrect, setAggCorrect] = useState<number>(0);
+  const [aggWrong, setAggWrong] = useState<number>(0);
+  const [aggBlank, setAggBlank] = useState<number>(0);
+
+  // Phase 2 spaced reviews toggles on create
+  const [completePendingReview, setCompletePendingReview] = useState<boolean>(false);
+  const [scheduleNewReviews, setScheduleNewReviews] = useState<boolean>(
+    settings.auto_schedule_reviews,
+  );
+  const [saving, setSaving] = useState(false);
+
+  // Hydrate modal form whenever draft opens
+  useEffect(() => {
+    if (!sessionModalDraft) return;
+
+    if (sessionModalDraft.mode === 'edit' && sessionModalDraft.editingSession) {
+      const s = sessionModalDraft.editingSession;
+      setExamId(s.exam_id ?? '');
+      setSubjectId(s.subject_id);
+      setStudyType(s.study_type);
+      setStartedLocal(toLocalDateTimeInputValue(s.started_at_utc));
+      const hhmm = secondsToHhMm(s.duration_seconds);
+      setDurationHours(hhmm.hours);
+      setDurationMinutes(hhmm.minutes);
+      setPagesRead(s.pages_read !== null ? String(s.pages_read) : '');
+      setNotes(s.notes);
+
+      const tIds = s.topic_entries.map((te) => te.topic_id);
+      setSelectedTopicIds(tIds);
+      setQuestionsMode(s.questions_mode);
+
+      const map: Record<string, TopicQuestionDraft> = {};
+      for (const te of s.topic_entries) {
+        map[te.topic_id] = {
+          correct: te.questions_correct,
+          wrong: te.questions_wrong,
+          blank: te.questions_blank,
+        };
+      }
+      setTopicQuestions(map);
+      setAggCorrect(s.aggregate_questions_correct);
+      setAggWrong(s.aggregate_questions_wrong);
+      setAggBlank(s.aggregate_questions_blank);
+      setCompletePendingReview(false);
+      setScheduleNewReviews(false);
+      return;
+    }
+
+    const defaultExam =
+      sessionModalDraft.initialExamId ??
+      exams.find((e) => e.is_active)?.id ??
+      '';
+    const defaultSubject =
+      sessionModalDraft.initialSubjectId ??
+      subjects[0]?.id ??
+      '';
+    const initTopics = sessionModalDraft.initialTopicIds ?? [];
+    const initType = sessionModalDraft.initialStudyType ?? 'theory_pdf';
+
+    setExamId(defaultExam);
+    setSubjectId(defaultSubject);
+    setStudyType(initType);
+    setStartedLocal(
+      toLocalDateTimeInputValue(
+        sessionModalDraft.initialStartedAtUtc ?? new Date().toISOString(),
+      ),
+    );
+    const hhmm = secondsToHhMm(sessionModalDraft.initialDurationSeconds ?? 3600);
+    setDurationHours(hhmm.hours);
+    setDurationMinutes(hhmm.minutes);
+    setPagesRead('');
+    setNotes('');
+    setSelectedTopicIds(initTopics);
+    setQuestionsMode(initTopics.length === 0 ? 'aggregate' : 'by_topic');
+    setTopicQuestions({});
+    setAggCorrect(0);
+    setAggWrong(0);
+    setAggBlank(0);
+    setCompletePendingReview(
+      initType === 'review' || Boolean(sessionModalDraft.targetReviewId),
+    );
+    setScheduleNewReviews(settings.auto_schedule_reviews);
+  }, [sessionModalDraft, exams.length, subjects.length, settings.auto_schedule_reviews]);
+
+  // Auto-enable pending review completion when user switches studyType to 'review'
+  useEffect(() => {
+    if (sessionModalDraft && sessionModalDraft.mode !== 'edit' && studyType === 'review') {
+      setCompletePendingReview(true);
+    }
+  }, [studyType, sessionModalDraft]);
+
+  const subjectTopics = useMemo(
+    () => allTopics.filter((t) => t.subject_id === subjectId),
+    [allTopics, subjectId],
+  );
+
+  const examTopicsForExam = useMemo(
+    () => (examId ? allExamTopics.filter((et) => et.exam_id === examId) : []),
+    [allExamTopics, examId],
+  );
+
+  const topicNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of subjectTopics) {
+      map.set(t.id, t.name);
+    }
+    return map;
+  }, [subjectTopics]);
+
+  const pendingByTopicId = useMemo(() => {
+    const map = new Map<string, SpacedReview>();
+    for (const r of pendingReviews) {
+      if (!map.has(r.topic_id)) {
+        map.set(r.topic_id, r);
+      }
+    }
+    return map;
+  }, [pendingReviews]);
+
+  const effectiveQuestionsMode: QuestionsMode =
+    selectedTopicIds.length === 0
+      ? 'aggregate'
+      : selectedTopicIds.length === 1
+        ? 'by_topic'
+        : questionsMode;
+
+  const liveMetrics = useMemo(() => {
+    if (effectiveQuestionsMode === 'aggregate') {
+      return calculateQuestionMetrics(aggCorrect, aggWrong, aggBlank);
+    }
+    let c = 0;
+    let w = 0;
+    let b = 0;
+    for (const id of selectedTopicIds) {
+      const q = topicQuestions[id];
+      if (q) {
+        c += q.correct;
+        w += q.wrong;
+        b += q.blank;
+      }
+    }
+    return calculateQuestionMetrics(c, w, b);
+  }, [effectiveQuestionsMode, aggCorrect, aggWrong, aggBlank, selectedTopicIds, topicQuestions]);
+
+  // Real-time Spaced Review preview for create/finish flows
+  const sessionLocalDate = useMemo(() => {
+    const dt = new Date(startedLocal);
+    return Number.isNaN(dt.getTime()) ? toLocalDateKey(new Date()) : toLocalDateKey(dt);
+  }, [startedLocal]);
+
+  const reviewPreview = useMemo(() => {
+    if (!sessionModalDraft || sessionModalDraft.mode === 'edit' || selectedTopicIds.length === 0) {
+      return { withPending: [], withoutPending: [] };
+    }
+
+    const draftTopicEntries: TopicEntry[] = selectedTopicIds.map((tid) => {
+      const q = topicQuestions[tid] ?? { correct: 0, wrong: 0, blank: 0 };
+      return {
+        topic_id: tid,
+        questions_correct: effectiveQuestionsMode === 'by_topic' ? q.correct : 0,
+        questions_wrong: effectiveQuestionsMode === 'by_topic' ? q.wrong : 0,
+        questions_blank: effectiveQuestionsMode === 'by_topic' ? q.blank : 0,
+      };
+    });
+
+    const withPending: Array<{
+      topicId: string;
+      topicName: string;
+      review: SpacedReview;
+      accuracyPct: number | null;
+      nextDate: string;
+      nextInterval: number;
+    }> = [];
+
+    const withoutPending: Array<{
+      topicId: string;
+      topicName: string;
+      initialDate: string;
+      initialInterval: number;
+    }> = [];
+
+    const initialPlan = buildInitialReviewPlan(sessionLocalDate, settings);
+
+    for (const tid of selectedTopicIds) {
+      const name = topicNameMap.get(tid) ?? 'Assunto selecionado';
+      const pending = pendingByTopicId.get(tid);
+      if (pending) {
+        const { accuracyPct } = extractTopicAccuracyFromSession(
+          {
+            questions_mode: effectiveQuestionsMode,
+            topic_entries: draftTopicEntries,
+          },
+          tid,
+          settings.review_scoring_basis,
+        );
+        const plan = calculateNextReview(pending, sessionLocalDate, accuracyPct, settings);
+        withPending.push({
+          topicId: tid,
+          topicName: name,
+          review: pending,
+          accuracyPct,
+          nextDate: plan.scheduled_for_date,
+          nextInterval: plan.interval_days,
+        });
+      } else {
+        withoutPending.push({
+          topicId: tid,
+          topicName: name,
+          initialDate: initialPlan.scheduled_for_date,
+          initialInterval: initialPlan.interval_days,
+        });
+      }
+    }
+
+    return { withPending, withoutPending };
+  }, [
+    sessionModalDraft,
+    selectedTopicIds,
+    topicQuestions,
+    effectiveQuestionsMode,
+    sessionLocalDate,
+    settings,
+    topicNameMap,
+    pendingByTopicId,
+  ]);
+
+  if (!sessionModalDraft) return null;
+
+  const handleSubjectChange = (nextSubjectId: string) => {
+    setSubjectId(nextSubjectId);
+    setSelectedTopicIds([]);
+    setTopicQuestions({});
+  };
+
+  const handleTopicsChange = (nextIds: string[]) => {
+    if (selectedTopicIds.length === 0 && nextIds.length === 1 && (aggCorrect || aggWrong || aggBlank)) {
+      setTopicQuestions({
+        [nextIds[0]]: { correct: aggCorrect, wrong: aggWrong, blank: aggBlank },
+      });
+      setAggCorrect(0);
+      setAggWrong(0);
+      setAggBlank(0);
+    }
+    setSelectedTopicIds(nextIds);
+    if (nextIds.length === 1) {
+      setQuestionsMode('by_topic');
+    } else if (nextIds.length === 0) {
+      setQuestionsMode('aggregate');
+    }
+  };
+
+  const updateTopicQuestion = (
+    topicId: string,
+    field: keyof TopicQuestionDraft,
+    raw: string,
+  ) => {
+    const val = Math.max(0, Math.floor(Number(raw) || 0));
+    setTopicQuestions((prev) => ({
+      ...prev,
+      [topicId]: {
+        correct: prev[topicId]?.correct ?? 0,
+        wrong: prev[topicId]?.wrong ?? 0,
+        blank: prev[topicId]?.blank ?? 0,
+        [field]: val,
+      },
+    }));
+  };
+
+  const applyQuickMinutes = (mins: number) => {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    setDurationHours(String(h).padStart(2, '0'));
+    setDurationMinutes(String(m).padStart(2, '0'));
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!subjectId) {
+      pushToast({
+        tone: 'warning',
+        message: 'Selecione uma disciplina (ou cadastre uma em Editais & Matérias).',
+      });
+      return;
+    }
+
+    const h = Math.max(0, Math.floor(Number(durationHours) || 0));
+    const m = Math.max(0, Math.min(59, Math.floor(Number(durationMinutes) || 0)));
+    const totalSeconds =
+      sessionModalDraft.mode === 'finish_timer' &&
+      sessionModalDraft.initialDurationSeconds !== undefined &&
+      h * 3600 + m * 60 === Math.round(sessionModalDraft.initialDurationSeconds / 60) * 60
+        ? sessionModalDraft.initialDurationSeconds
+        : h * 3600 + m * 60;
+
+    if (totalSeconds <= 0) {
+      pushToast({ tone: 'warning', message: 'Informe uma duração maior que zero.' });
+      return;
+    }
+
+    const parsedDate = new Date(startedLocal);
+    const startedAtUtc = Number.isNaN(parsedDate.getTime())
+      ? new Date().toISOString()
+      : parsedDate.toISOString();
+
+    const parsedPages = pagesRead.trim() === '' ? null : Math.max(0, Math.floor(Number(pagesRead) || 0));
+
+    const topicEntries: TopicEntry[] = selectedTopicIds.map((tid) => {
+      if (effectiveQuestionsMode === 'by_topic') {
+        const q = topicQuestions[tid] ?? { correct: 0, wrong: 0, blank: 0 };
+        return {
+          topic_id: tid,
+          questions_correct: q.correct,
+          questions_wrong: q.wrong,
+          questions_blank: q.blank,
+        };
+      }
+      return {
+        topic_id: tid,
+        questions_correct: 0,
+        questions_wrong: 0,
+        questions_blank: 0,
+      };
+    });
+
+    const payload = {
+      exam_id: examId || null,
+      subject_id: subjectId,
+      study_type: studyType,
+      started_at_utc: startedAtUtc,
+      duration_seconds: totalSeconds,
+      pages_read: parsedPages,
+      notes: notes.trim(),
+      input_source:
+        sessionModalDraft.mode === 'edit' && sessionModalDraft.editingSession
+          ? sessionModalDraft.editingSession.input_source
+          : sessionModalDraft.mode === 'finish_timer'
+            ? ('timer' as const)
+            : ('manual' as const),
+      topic_entries: topicEntries,
+      questions_mode: effectiveQuestionsMode,
+      aggregate_questions_correct: effectiveQuestionsMode === 'aggregate' ? aggCorrect : 0,
+      aggregate_questions_wrong: effectiveQuestionsMode === 'aggregate' ? aggWrong : 0,
+      aggregate_questions_blank: effectiveQuestionsMode === 'aggregate' ? aggBlank : 0,
+    };
+
+    setSaving(true);
+    try {
+      if (sessionModalDraft.mode === 'edit' && sessionModalDraft.editingSession) {
+        await updateStudySession(sessionModalDraft.editingSession.id, payload);
+        pushToast({ tone: 'success', message: 'Sessão atualizada com sucesso.' });
+      } else {
+        const createdSession = await createStudySession(payload);
+
+        const completeIds = completePendingReview
+          ? reviewPreview.withPending.map((item) => item.topicId)
+          : [];
+        const scheduleIds = scheduleNewReviews
+          ? reviewPreview.withoutPending.map((item) => item.topicId)
+          : [];
+
+        const revRes = await applySessionReviewActions({
+          session: createdSession,
+          completePendingTopicIds: completeIds,
+          scheduleNewTopicIds: scheduleIds,
+          settings,
+        });
+
+        if (sessionModalDraft.mode === 'finish_timer') {
+          await completeTimerAfterSave();
+        }
+
+        const reviewSuffix =
+          revRes.completedCount > 0 || revRes.scheduledCount > 0
+            ? ` • ${
+                revRes.completedCount > 0
+                  ? `${revRes.completedCount} revisão concluída e reagendada`
+                  : `${revRes.scheduledCount} revisão agendada`
+              }`
+            : '';
+
+        pushToast({
+          tone: 'success',
+          message: `Sessão de estudo registrada!${reviewSuffix}`,
+        });
+      }
+      closeSessionModal();
+    } catch (error) {
+      pushToast({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'Erro ao salvar sessão.',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const title =
+    sessionModalDraft.mode === 'finish_timer'
+      ? 'Finalizar Sessão Cronometrada'
+      : sessionModalDraft.mode === 'edit'
+        ? 'Editar Sessão de Estudo'
+        : 'Lançamento Manual Retroativo';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="session-modal-title"
+    >
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
+          <h2 id="session-modal-title" className="text-base font-semibold text-zinc-100">
+            {title}
+          </h2>
+          <button
+            type="button"
+            onClick={closeSessionModal}
+            aria-label="Fechar modal"
+            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex-1 space-y-5 overflow-y-auto p-5">
+          {/* Row 1: Date/Time + Duration (hh:mm) */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="session-started-at"
+                className="mb-1.5 block text-xs font-medium text-zinc-400"
+              >
+                Data e Hora de Início
+              </label>
+              <input
+                id="session-started-at"
+                type="datetime-local"
+                required
+                value={startedLocal}
+                onChange={(e) => setStartedLocal(e.target.value)}
+                className="font-mono-tabular w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+                Duração Líquida (hh:mm)
+              </label>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 focus-within:border-emerald-500">
+                  <input
+                    id="session-duration-hours"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={23}
+                    value={durationHours}
+                    onChange={(e) => setDurationHours(e.target.value)}
+                    aria-label="Horas"
+                    className="font-mono-tabular w-10 bg-transparent text-center text-sm font-semibold text-zinc-100 focus:outline-none"
+                  />
+                  <span className="text-xs font-medium text-zinc-500">h</span>
+                  <span className="mx-1 text-zinc-600">:</span>
+                  <input
+                    id="session-duration-minutes"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={59}
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(e.target.value)}
+                    aria-label="Minutos"
+                    className="font-mono-tabular w-10 bg-transparent text-center text-sm font-semibold text-zinc-100 focus:outline-none"
+                  />
+                  <span className="text-xs font-medium text-zinc-500">m</span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {[30, 50, 60, 90, 120].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => applyQuickMinutes(mins)}
+                      className="tabular-nums rounded-lg border border-zinc-800 bg-zinc-900/70 px-2 py-1 text-[11px] font-medium text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-100"
+                    >
+                      {mins >= 60
+                        ? `${Math.floor(mins / 60)}h${mins % 60 ? mins % 60 : ''}`
+                        : `${mins}m`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Row 2: Exam (optional) + Subject (required) */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="session-exam"
+                className="mb-1.5 block text-xs font-medium text-zinc-400"
+              >
+                Edital (Opcional)
+              </label>
+              <select
+                id="session-exam"
+                value={examId}
+                onChange={(e) => setExamId(e.target.value)}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="">Sem edital específico</option>
+                {exams.map((exam) => (
+                  <option key={exam.id} value={exam.id}>
+                    {exam.name} {exam.board ? `(${exam.board})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="session-subject"
+                className="mb-1.5 block text-xs font-medium text-zinc-400"
+              >
+                Disciplina *
+              </label>
+              <select
+                id="session-subject"
+                required
+                value={subjectId}
+                onChange={(e) => handleSubjectChange(e.target.value)}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="">Selecione uma disciplina...</option>
+                {subjectId && !subjects.some((s) => s.id === subjectId) && (
+                  <option value={subjectId}>Disciplina removida / arquivada</option>
+                )}
+                {subjects.map((subj) => (
+                  <option key={subj.id} value={subj.id}>
+                    {subj.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Row 3: Study Type chips */}
+          <div>
+            <span className="mb-1.5 block text-xs font-medium text-zinc-400">
+              Tipo de Estudo
+            </span>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {STUDY_TYPES.map((st) => {
+                const active = studyType === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStudyType(st)}
+                    className={`rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                      active
+                        ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                        : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                    }`}
+                  >
+                    {STUDY_TYPE_LABELS[st]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Row 4: Topics selector */}
+          {subjectId && (
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-xs font-medium text-zinc-400">
+                  Assuntos Estudados ({selectedTopicIds.length} selecionado
+                  {selectedTopicIds.length === 1 ? '' : 's'})
+                </span>
+              </div>
+              <TopicTreeSelector
+                topics={subjectTopics}
+                examTopics={examTopicsForExam}
+                selectedTopicIds={selectedTopicIds}
+                onChange={handleTopicsChange}
+                maxHeightClass="max-h-44"
+              />
+            </div>
+          )}
+
+          {/* Row 5: Frictionless Questions Flow */}
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold tracking-wide text-zinc-300 uppercase">
+                Questões Resolvidas
+              </span>
+
+              {selectedTopicIds.length >= 2 && (
+                <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setQuestionsMode('by_topic')}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                      effectiveQuestionsMode === 'by_topic'
+                        ? 'bg-zinc-800 text-zinc-100'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <ListTree className="h-3.5 w-3.5" />
+                    Detalhar por assunto
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuestionsMode('aggregate')}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                      effectiveQuestionsMode === 'aggregate'
+                        ? 'bg-zinc-800 text-zinc-100'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    Total da disciplina
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {effectiveQuestionsMode === 'aggregate' ? (
+              <div>
+                <p className="mb-2.5 text-xs text-zinc-500">
+                  {selectedTopicIds.length >= 2
+                    ? 'As questões serão lançadas no nível da disciplina sem contaminar o desempenho individual de cada tópico.'
+                    : 'Lançamento no nível da disciplina.'}
+                </p>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label
+                      htmlFor="q-agg-correct"
+                      className="mb-1 block text-[11px] font-medium text-emerald-400"
+                    >
+                      Acertos (C)
+                    </label>
+                    <input
+                      id="q-agg-correct"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      value={aggCorrect}
+                      onChange={(e) => setAggCorrect(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      className="font-mono-tabular w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm font-semibold text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="q-agg-wrong"
+                      className="mb-1 block text-[11px] font-medium text-rose-400"
+                    >
+                      Erros (E)
+                    </label>
+                    <input
+                      id="q-agg-wrong"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      value={aggWrong}
+                      onChange={(e) => setAggWrong(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      className="font-mono-tabular w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm font-semibold text-zinc-100 focus:border-rose-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="q-agg-blank"
+                      className="mb-1 block text-[11px] font-medium text-zinc-400"
+                    >
+                      Em branco (B)
+                    </label>
+                    <input
+                      id="q-agg-blank"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      value={aggBlank}
+                      onChange={(e) => setAggBlank(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      className="font-mono-tabular w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm font-semibold text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {selectedTopicIds.map((tid) => {
+                  const q = topicQuestions[tid] ?? { correct: 0, wrong: 0, blank: 0 };
+                  return (
+                    <div
+                      key={tid}
+                      className="rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-3"
+                    >
+                      <div className="mb-2 truncate text-xs font-medium text-zinc-200">
+                        {topicNameMap.get(tid) ?? 'Assunto selecionado'}
+                      </div>
+                      <div className="grid grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="mb-1 block text-[11px] text-emerald-400">
+                            Acertos
+                          </label>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            value={q.correct}
+                            onChange={(e) => updateTopicQuestion(tid, 'correct', e.target.value)}
+                            className="font-mono-tabular w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] text-rose-400">
+                            Erros
+                          </label>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            value={q.wrong}
+                            onChange={(e) => updateTopicQuestion(tid, 'wrong', e.target.value)}
+                            className="font-mono-tabular w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 focus:border-rose-500 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] text-zinc-400">
+                            Em branco
+                          </label>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            value={q.blank}
+                            onChange={(e) => updateTopicQuestion(tid, 'blank', e.target.value)}
+                            className="font-mono-tabular w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-sm font-semibold text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Instant exact metrics preview */}
+            {liveMetrics.total > 0 && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950 px-3 py-2 text-xs tabular-nums">
+                <span className="text-zinc-400">
+                  Total: <strong className="text-zinc-100">{liveMetrics.total}</strong> ({liveMetrics.correct}C / {liveMetrics.wrong}E / {liveMetrics.blank}B)
+                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-zinc-300">
+                    Bruto:{' '}
+                    <strong className="text-emerald-400">
+                      {formatPercent(liveMetrics.grossPercent)}
+                    </strong>
+                  </span>
+                  <span className="text-zinc-300">
+                    Líq.:{' '}
+                    <strong className="text-sky-400">
+                      {formatPercent(liveMetrics.netPercent)}
+                    </strong>{' '}
+                    <span className="text-zinc-500">({liveMetrics.netPoints} pts)</span>
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Row 5.5: Spaced Reviews Integration (Phase 2 — only on create/finish when topics selected) */}
+          {sessionModalDraft.mode !== 'edit' &&
+            (reviewPreview.withPending.length > 0 || reviewPreview.withoutPending.length > 0) && (
+              <div className="space-y-2.5 rounded-xl border border-zinc-800/90 bg-zinc-900/35 p-3.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-semibold text-zinc-200">
+                    <CalendarClock className="h-3.5 w-3.5 text-emerald-400" />
+                    Revisões Espaçadas ({settings.review_strategy === 'adaptive' ? 'Adaptativa' : 'Fixa'})
+                  </div>
+                </div>
+
+                {reviewPreview.withPending.length > 0 && (
+                  <div className="space-y-1.5 rounded-lg border border-zinc-800/80 bg-zinc-950/70 p-2.5">
+                    <label className="flex cursor-pointer items-center gap-2 font-medium text-zinc-200">
+                      <input
+                        id="chk-complete-pending-reviews"
+                        type="checkbox"
+                        checked={completePendingReview}
+                        onChange={(e) => setCompletePendingReview(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-emerald-500"
+                      />
+                      Concluir revisão pendente e agendar próxima ({reviewPreview.withPending.length}{' '}
+                      {reviewPreview.withPending.length === 1 ? 'tópico' : 'tópicos'})
+                    </label>
+                    {completePendingReview && (
+                      <ul className="space-y-1 pl-5 text-[11px] text-zinc-400 tabular-nums">
+                        {reviewPreview.withPending.map((item) => (
+                          <li key={item.topicId} className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="truncate text-zinc-300">{item.topicName}</span>
+                            <span className="text-emerald-400">
+                              Próxima: {formatDateBr(item.nextDate)} (+{item.nextInterval}d)
+                              {item.accuracyPct !== null
+                                ? ` • ${formatPercent(item.accuracyPct)}`
+                                : ''}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                {reviewPreview.withoutPending.length > 0 && (
+                  <div className="space-y-1.5 rounded-lg border border-zinc-800/80 bg-zinc-950/70 p-2.5">
+                    <label className="flex cursor-pointer items-center gap-2 font-medium text-zinc-200">
+                      <input
+                        id="chk-schedule-new-reviews"
+                        type="checkbox"
+                        checked={scheduleNewReviews}
+                        onChange={(e) => setScheduleNewReviews(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-emerald-500"
+                      />
+                      Agendar revisão espaçada ({reviewPreview.withoutPending.length}{' '}
+                      {reviewPreview.withoutPending.length === 1 ? 'novo tópico' : 'novos tópicos'})
+                    </label>
+                    {scheduleNewReviews && (
+                      <p className="pl-5 text-[11px] text-zinc-400 tabular-nums">
+                        1ª revisão programada para{' '}
+                        <strong className="text-zinc-200">
+                          {formatDateBr(reviewPreview.withoutPending[0].initialDate)}
+                        </strong>{' '}
+                        (+{reviewPreview.withoutPending[0].initialInterval}d).
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+          {/* Row 6: Pages & Notes */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label
+                htmlFor="session-pages"
+                className="mb-1.5 block text-xs font-medium text-zinc-400"
+              >
+                Páginas Lidas (Opcional)
+              </label>
+              <input
+                id="session-pages"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                placeholder="Ex.: 24"
+                value={pagesRead}
+                onChange={(e) => setPagesRead(e.target.value)}
+                className="font-mono-tabular w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="session-notes"
+                className="mb-1.5 block text-xs font-medium text-zinc-400"
+              >
+                Observações / Anotações (Opcional)
+              </label>
+              <textarea
+                id="session-notes"
+                rows={2}
+                placeholder="Ex.: PDF aula 03 — revisar jurisprudência do STF sobre responsabilidade objetiva"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 border-t border-zinc-800 pt-4">
+            <button
+              type="button"
+              onClick={closeSessionModal}
+              className="rounded-xl border border-zinc-800 px-4 py-2 text-sm font-medium text-zinc-300 transition hover:bg-zinc-900"
+            >
+              Cancelar
+            </button>
+            <button
+              id="btn-save-session"
+              type="submit"
+              disabled={saving || !subjectId}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-5 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Check className="h-4 w-4" />
+              {saving ? 'Salvando...' : 'Salvar Sessão'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

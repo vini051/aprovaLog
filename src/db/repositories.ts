@@ -1,0 +1,1219 @@
+import { db } from './db';
+import {
+  DEFAULT_ACTIVE_TIMER,
+  DEFAULT_APP_SETTINGS,
+  SUBJECT_COLOR_PALETTE,
+  normalizeAppSettings,
+  type ActiveTimer,
+  type CycleItem,
+  type Exam,
+  type ExamTopic,
+  type ResolvedAppSettings,
+  type SpacedReview,
+  type StudyCycle,
+  type StudySession,
+  type Subject,
+  type Topic,
+} from '../types/domain';
+import type { ParsedSyllabusResult, ParsedTopicNode } from '../domain/syllabusParser';
+import {
+  addDaysToDateKey,
+  buildInitialReviewPlan,
+  calculateNextReview,
+  extractTopicAccuracyFromSession,
+} from '../domain/reviewEngine';
+import { toLocalDateKey } from '../domain/streak';
+
+export function nowUtcIso(): string {
+  return new Date().toISOString();
+}
+
+export function createUuid(): string {
+  return crypto.randomUUID();
+}
+
+export function monthKeyFromIso(isoUtc: string): string {
+  return isoUtc.slice(0, 7);
+}
+
+/**
+ * Ensures singleton records exist locally without marking default settings dirty on first boot.
+ */
+export async function ensureInitialRecords(): Promise<void> {
+  await db.transaction('rw', [db.app_settings, db.active_timer], async () => {
+    const existingSettings = await db.app_settings.get('global');
+    if (!existingSettings) {
+      await db.app_settings.put({ ...DEFAULT_APP_SETTINGS, is_dirty: false });
+    }
+
+    const existingTimer = await db.active_timer.get('current');
+    if (!existingTimer) {
+      await db.active_timer.put({ ...DEFAULT_ACTIVE_TIMER });
+    }
+  });
+}
+
+// ============================================================================
+// EXAMS
+// ============================================================================
+
+export type ExamInput = Pick<Exam, 'name' | 'board' | 'scoring_mode' | 'exam_date' | 'is_active'>;
+
+export async function createExam(input: ExamInput): Promise<Exam> {
+  const exam: Exam = {
+    id: createUuid(),
+    name: input.name.trim(),
+    board: input.board.trim(),
+    scoring_mode: input.scoring_mode,
+    exam_date: input.exam_date || null,
+    is_active: input.is_active,
+    updated_at: nowUtcIso(),
+    deleted_at: null,
+    is_dirty: true,
+  };
+  await db.exams.put(exam);
+  return exam;
+}
+
+export async function updateExam(id: string, patch: Partial<ExamInput>): Promise<Exam | undefined> {
+  const existing = await db.exams.get(id);
+  if (!existing) return undefined;
+  const updated: Exam = {
+    ...existing,
+    ...patch,
+    name: patch.name !== undefined ? patch.name.trim() : existing.name,
+    board: patch.board !== undefined ? patch.board.trim() : existing.board,
+    updated_at: nowUtcIso(),
+    is_dirty: true,
+  };
+  await db.exams.put(updated);
+  return updated;
+}
+
+export async function softDeleteExam(id: string): Promise<void> {
+  const ts = nowUtcIso();
+  await db.transaction('rw', [db.exams, db.exam_topics], async () => {
+    const existing = await db.exams.get(id);
+    if (existing && existing.deleted_at === null) {
+      await db.exams.put({
+        ...existing,
+        deleted_at: ts,
+        updated_at: ts,
+        is_dirty: true,
+      });
+    }
+
+    const linked = await db.exam_topics.where('exam_id').equals(id).toArray();
+    for (const et of linked) {
+      if (et.deleted_at === null) {
+        await db.exam_topics.put({
+          ...et,
+          deleted_at: ts,
+          updated_at: ts,
+          is_dirty: true,
+        });
+      }
+    }
+  });
+}
+
+// ============================================================================
+// SUBJECTS
+// ============================================================================
+
+export type SubjectInput = Pick<Subject, 'name' | 'short_name' | 'color_hex' | 'is_archived'>;
+
+export function deriveShortName(name: string): string {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length > 0 && !['de', 'da', 'do', 'das', 'dos', 'e', 'em'].includes(w.toLowerCase()));
+  if (words.length === 0) return name.trim().slice(0, 4).toUpperCase() || 'MAT';
+  if (words.length === 1) return words[0].slice(0, 4).toUpperCase();
+  return words
+    .slice(0, 4)
+    .map((w) => w[0].toUpperCase())
+    .join('');
+}
+
+export async function createSubject(input: SubjectInput): Promise<Subject> {
+  const name = input.name.trim();
+  const subject: Subject = {
+    id: createUuid(),
+    name,
+    short_name: input.short_name.trim() || deriveShortName(name),
+    color_hex: input.color_hex || SUBJECT_COLOR_PALETTE[0],
+    is_archived: input.is_archived,
+    updated_at: nowUtcIso(),
+    deleted_at: null,
+    is_dirty: true,
+  };
+  await db.subjects.put(subject);
+  return subject;
+}
+
+export async function updateSubject(
+  id: string,
+  patch: Partial<SubjectInput>,
+): Promise<Subject | undefined> {
+  const existing = await db.subjects.get(id);
+  if (!existing) return undefined;
+  const updated: Subject = {
+    ...existing,
+    ...patch,
+    name: patch.name !== undefined ? patch.name.trim() : existing.name,
+    short_name: patch.short_name !== undefined ? patch.short_name.trim() : existing.short_name,
+    updated_at: nowUtcIso(),
+    is_dirty: true,
+  };
+  await db.subjects.put(updated);
+  return updated;
+}
+
+export async function softDeleteSubject(id: string): Promise<void> {
+  const ts = nowUtcIso();
+  await db.transaction('rw', [db.subjects, db.topics, db.exam_topics], async () => {
+    const existing = await db.subjects.get(id);
+    if (existing && existing.deleted_at === null) {
+      await db.subjects.put({
+        ...existing,
+        deleted_at: ts,
+        updated_at: ts,
+        is_dirty: true,
+      });
+    }
+
+    const subjectTopics = await db.topics.where('subject_id').equals(id).toArray();
+    const topicIds = new Set<string>();
+    for (const topic of subjectTopics) {
+      topicIds.add(topic.id);
+      if (topic.deleted_at === null) {
+        await db.topics.put({
+          ...topic,
+          deleted_at: ts,
+          updated_at: ts,
+          is_dirty: true,
+        });
+      }
+    }
+
+    if (topicIds.size > 0) {
+      const allLinks = await db.exam_topics.toArray();
+      for (const link of allLinks) {
+        if (topicIds.has(link.topic_id) && link.deleted_at === null) {
+          await db.exam_topics.put({
+            ...link,
+            deleted_at: ts,
+            updated_at: ts,
+            is_dirty: true,
+          });
+        }
+      }
+    }
+  });
+}
+
+// ============================================================================
+// TOPICS (N-level tree)
+// ============================================================================
+
+export type TopicInput = Pick<Topic, 'subject_id' | 'parent_topic_id' | 'name' | 'sort_order'>;
+
+export async function createTopic(input: Omit<TopicInput, 'sort_order'> & { sort_order?: number }): Promise<Topic> {
+  let sortOrder = input.sort_order;
+  if (sortOrder === undefined) {
+    const siblings = await db.topics
+      .where('subject_id')
+      .equals(input.subject_id)
+      .filter((t) => t.deleted_at === null && t.parent_topic_id === input.parent_topic_id)
+      .toArray();
+    sortOrder = siblings.reduce((max, t) => Math.max(max, t.sort_order), -1) + 1;
+  }
+
+  const topic: Topic = {
+    id: createUuid(),
+    subject_id: input.subject_id,
+    parent_topic_id: input.parent_topic_id,
+    name: input.name.trim(),
+    sort_order: sortOrder,
+    updated_at: nowUtcIso(),
+    deleted_at: null,
+    is_dirty: true,
+  };
+  await db.topics.put(topic);
+  return topic;
+}
+
+export async function updateTopic(
+  id: string,
+  patch: Partial<Pick<Topic, 'name' | 'parent_topic_id' | 'sort_order'>>,
+): Promise<Topic | undefined> {
+  const existing = await db.topics.get(id);
+  if (!existing) return undefined;
+  const updated: Topic = {
+    ...existing,
+    ...patch,
+    name: patch.name !== undefined ? patch.name.trim() : existing.name,
+    updated_at: nowUtcIso(),
+    is_dirty: true,
+  };
+  await db.topics.put(updated);
+  return updated;
+}
+
+export async function softDeleteTopic(id: string): Promise<void> {
+  const ts = nowUtcIso();
+  await db.transaction('rw', [db.topics, db.exam_topics], async () => {
+    const target = await db.topics.get(id);
+    if (!target) return;
+
+    const subjectTopics = await db.topics.where('subject_id').equals(target.subject_id).toArray();
+    const toDelete = new Set<string>([id]);
+    let expanded = true;
+
+    while (expanded) {
+      expanded = false;
+      for (const t of subjectTopics) {
+        if (t.parent_topic_id && toDelete.has(t.parent_topic_id) && !toDelete.has(t.id)) {
+          toDelete.add(t.id);
+          expanded = true;
+        }
+      }
+    }
+
+    for (const t of subjectTopics) {
+      if (toDelete.has(t.id) && t.deleted_at === null) {
+        await db.topics.put({
+          ...t,
+          deleted_at: ts,
+          updated_at: ts,
+          is_dirty: true,
+        });
+      }
+    }
+
+    const links = await db.exam_topics.toArray();
+    for (const link of links) {
+      if (toDelete.has(link.topic_id) && link.deleted_at === null) {
+        await db.exam_topics.put({
+          ...link,
+          deleted_at: ts,
+          updated_at: ts,
+          is_dirty: true,
+        });
+      }
+    }
+  });
+}
+
+// ============================================================================
+// EXAM TOPICS
+// ============================================================================
+
+export async function linkTopicToExam(input: {
+  exam_id: string;
+  topic_id: string;
+  syllabus_code?: string | null;
+  weight?: number;
+  theory_completed?: boolean;
+}): Promise<ExamTopic> {
+  const ts = nowUtcIso();
+  const existing = await db.exam_topics
+    .where('[exam_id+topic_id]')
+    .equals([input.exam_id, input.topic_id])
+    .first();
+
+  if (existing) {
+    const revived: ExamTopic = {
+      ...existing,
+      syllabus_code:
+        input.syllabus_code !== undefined ? input.syllabus_code : existing.syllabus_code,
+      weight: input.weight !== undefined ? input.weight : existing.weight,
+      theory_completed:
+        input.theory_completed !== undefined
+          ? input.theory_completed
+          : existing.deleted_at !== null
+            ? false
+            : existing.theory_completed,
+      deleted_at: null,
+      updated_at: ts,
+      is_dirty: true,
+    };
+    await db.exam_topics.put(revived);
+    return revived;
+  }
+
+  const created: ExamTopic = {
+    id: createUuid(),
+    exam_id: input.exam_id,
+    topic_id: input.topic_id,
+    syllabus_code: input.syllabus_code ?? null,
+    weight: input.weight ?? 1,
+    theory_completed: input.theory_completed ?? false,
+    updated_at: ts,
+    deleted_at: null,
+    is_dirty: true,
+  };
+  await db.exam_topics.put(created);
+  return created;
+}
+
+export async function updateExamTopic(
+  id: string,
+  patch: Partial<Pick<ExamTopic, 'syllabus_code' | 'weight' | 'theory_completed'>>,
+): Promise<ExamTopic | undefined> {
+  const existing = await db.exam_topics.get(id);
+  if (!existing) return undefined;
+  const updated: ExamTopic = {
+    ...existing,
+    ...patch,
+    updated_at: nowUtcIso(),
+    is_dirty: true,
+  };
+  await db.exam_topics.put(updated);
+  return updated;
+}
+
+export async function unlinkExamTopic(id: string): Promise<void> {
+  const existing = await db.exam_topics.get(id);
+  if (!existing || existing.deleted_at !== null) return;
+  const ts = nowUtcIso();
+  await db.exam_topics.put({
+    ...existing,
+    deleted_at: ts,
+    updated_at: ts,
+    is_dirty: true,
+  });
+}
+
+// ============================================================================
+// STUDY SESSIONS
+// ============================================================================
+
+export type StudySessionInput = Omit<
+  StudySession,
+  'id' | 'updated_at' | 'deleted_at' | 'is_dirty'
+>;
+
+export async function createStudySession(input: StudySessionInput): Promise<StudySession> {
+  const session: StudySession = {
+    ...input,
+    id: createUuid(),
+    updated_at: nowUtcIso(),
+    deleted_at: null,
+    is_dirty: true,
+  };
+  await db.study_sessions.put(session);
+  return session;
+}
+
+/**
+ * Updates an existing study session.
+ * When `started_at_utc` changes month (`YYYY-MM`), records a `pending_tombstones` entry
+ * for the old month and assigns a strictly newer `updated_at` (+1ms) to the moved session
+ * so LWW merges tombstone the old monthly JSON file and upsert the new monthly JSON file without duplication.
+ */
+export async function updateStudySession(
+  id: string,
+  patch: Partial<StudySessionInput>,
+): Promise<StudySession | undefined> {
+  return db.transaction('rw', [db.study_sessions, db.pending_tombstones], async () => {
+    const existing = await db.study_sessions.get(id);
+    if (!existing) return undefined;
+
+    const nextStartedAt = patch.started_at_utc ?? existing.started_at_utc;
+    const oldMonth = monthKeyFromIso(existing.started_at_utc);
+    const newMonth = monthKeyFromIso(nextStartedAt);
+
+    let nextUpdatedAt = nowUtcIso();
+
+    if (oldMonth !== newMonth) {
+      const tombstoneTs = nextUpdatedAt;
+      nextUpdatedAt = new Date(Date.parse(tombstoneTs) + 1).toISOString();
+
+      await db.pending_tombstones.put({
+        id: existing.id,
+        month_key: oldMonth,
+        deleted_at: tombstoneTs,
+      });
+
+      // If the session was moved back into a previously tombstoned month before sync, clear that stale tombstone
+      await db.pending_tombstones.delete([existing.id, newMonth]);
+    }
+
+    const updated: StudySession = {
+      ...existing,
+      ...patch,
+      started_at_utc: nextStartedAt,
+      updated_at: nextUpdatedAt,
+      is_dirty: true,
+    };
+
+    await db.study_sessions.put(updated);
+    return updated;
+  });
+}
+
+export async function softDeleteStudySession(id: string): Promise<StudySession | undefined> {
+  const existing = await db.study_sessions.get(id);
+  if (!existing) return undefined;
+  const ts = nowUtcIso();
+  const deleted: StudySession = {
+    ...existing,
+    deleted_at: ts,
+    updated_at: ts,
+    is_dirty: true,
+  };
+  await db.study_sessions.put(deleted);
+  return deleted;
+}
+
+export async function restoreStudySession(id: string): Promise<StudySession | undefined> {
+  const existing = await db.study_sessions.get(id);
+  if (!existing) return undefined;
+  const restored: StudySession = {
+    ...existing,
+    deleted_at: null,
+    updated_at: nowUtcIso(),
+    is_dirty: true,
+  };
+  await db.study_sessions.put(restored);
+  return restored;
+}
+
+// ============================================================================
+// APP SETTINGS & ACTIVE TIMER
+// ============================================================================
+
+export type AppSettingsPatch = Partial<
+  Omit<ResolvedAppSettings, 'id' | 'updated_at' | 'is_dirty'>
+>;
+
+export async function updateAppSettings(patch: AppSettingsPatch): Promise<ResolvedAppSettings> {
+  const existing = normalizeAppSettings(await db.app_settings.get('global'));
+  const updated: ResolvedAppSettings = normalizeAppSettings({
+    ...existing,
+    ...patch,
+    id: 'global',
+    updated_at: nowUtcIso(),
+    is_dirty: true,
+  });
+  await db.app_settings.put(updated);
+  return updated;
+}
+
+export async function saveActiveTimer(timer: ActiveTimer): Promise<void> {
+  await db.active_timer.put({ ...timer, id: 'current' });
+}
+
+export async function resetActiveTimer(workMinutes = 50): Promise<ActiveTimer> {
+  const fresh: ActiveTimer = {
+    ...DEFAULT_ACTIVE_TIMER,
+    phase_target_ms: workMinutes * 60 * 1000,
+    target_review_id: null,
+  };
+  await db.active_timer.put(fresh);
+  return fresh;
+}
+
+// ============================================================================
+// STUDY CYCLES & CYCLE ITEMS (Phase 2)
+// ============================================================================
+
+export type StudyCycleInput = Pick<
+  StudyCycle,
+  'exam_id' | 'name' | 'mode' | 'deficit_window_days' | 'is_active'
+>;
+
+export async function createStudyCycle(input: StudyCycleInput): Promise<StudyCycle> {
+  const ts = nowUtcIso();
+  const created: StudyCycle = {
+    id: createUuid(),
+    exam_id: input.exam_id || null,
+    name: input.name.trim(),
+    mode: input.mode,
+    deficit_window_days: Math.max(0, Math.floor(input.deficit_window_days)),
+    current_round: 1,
+    round_started_at_utc: ts,
+    is_active: input.is_active,
+    updated_at: ts,
+    deleted_at: null,
+    is_dirty: true,
+  };
+
+  await db.transaction('rw', [db.study_cycles], async () => {
+    if (created.is_active) {
+      const existing = await db.study_cycles.toArray();
+      for (const c of existing) {
+        if (c.deleted_at === null && c.is_active) {
+          await db.study_cycles.put({
+            ...c,
+            is_active: false,
+            updated_at: ts,
+            is_dirty: true,
+          });
+        }
+      }
+    }
+    await db.study_cycles.put(created);
+  });
+
+  return created;
+}
+
+export async function updateStudyCycle(
+  id: string,
+  patch: Partial<
+    Pick<
+      StudyCycle,
+      | 'exam_id'
+      | 'name'
+      | 'mode'
+      | 'deficit_window_days'
+      | 'current_round'
+      | 'round_started_at_utc'
+      | 'is_active'
+    >
+  >,
+): Promise<StudyCycle | undefined> {
+  return db.transaction('rw', [db.study_cycles], async () => {
+    const existing = await db.study_cycles.get(id);
+    if (!existing) return undefined;
+    const ts = nowUtcIso();
+
+    if (patch.is_active === true && !existing.is_active) {
+      const all = await db.study_cycles.toArray();
+      for (const c of all) {
+        if (c.id !== id && c.deleted_at === null && c.is_active) {
+          await db.study_cycles.put({
+            ...c,
+            is_active: false,
+            updated_at: ts,
+            is_dirty: true,
+          });
+        }
+      }
+    }
+
+    const updated: StudyCycle = {
+      ...existing,
+      ...patch,
+      name: patch.name !== undefined ? patch.name.trim() : existing.name,
+      deficit_window_days:
+        patch.deficit_window_days !== undefined
+          ? Math.max(0, Math.floor(patch.deficit_window_days))
+          : existing.deficit_window_days,
+      updated_at: ts,
+      is_dirty: true,
+    };
+    await db.study_cycles.put(updated);
+    return updated;
+  });
+}
+
+export async function setActiveStudyCycle(id: string): Promise<void> {
+  await updateStudyCycle(id, { is_active: true });
+}
+
+export async function advanceStudyCycleRound(id: string): Promise<StudyCycle | undefined> {
+  const existing = await db.study_cycles.get(id);
+  if (!existing || existing.deleted_at !== null) return undefined;
+  const ts = nowUtcIso();
+  const updated: StudyCycle = {
+    ...existing,
+    current_round: Math.max(1, existing.current_round) + 1,
+    round_started_at_utc: ts,
+    updated_at: ts,
+    is_dirty: true,
+  };
+  await db.study_cycles.put(updated);
+  return updated;
+}
+
+export async function softDeleteStudyCycle(id: string): Promise<void> {
+  const ts = nowUtcIso();
+  await db.transaction('rw', [db.study_cycles, db.cycle_items], async () => {
+    const existing = await db.study_cycles.get(id);
+    if (existing && existing.deleted_at === null) {
+      await db.study_cycles.put({
+        ...existing,
+        is_active: false,
+        deleted_at: ts,
+        updated_at: ts,
+        is_dirty: true,
+      });
+    }
+
+    const items = await db.cycle_items.where('cycle_id').equals(id).toArray();
+    for (const item of items) {
+      if (item.deleted_at === null) {
+        await db.cycle_items.put({
+          ...item,
+          deleted_at: ts,
+          updated_at: ts,
+          is_dirty: true,
+        });
+      }
+    }
+
+    // Activate another available cycle if the deleted one was active
+    if (existing?.is_active) {
+      const remaining = (await db.study_cycles.toArray()).filter(
+        (c) => c.deleted_at === null && c.id !== id,
+      );
+      if (remaining.length > 0 && !remaining.some((c) => c.is_active)) {
+        await db.study_cycles.put({
+          ...remaining[0],
+          is_active: true,
+          updated_at: ts,
+          is_dirty: true,
+        });
+      }
+    }
+  });
+}
+
+export async function addCycleItem(input: {
+  cycle_id: string;
+  subject_id: string;
+  target_minutes: number;
+  sort_order?: number;
+}): Promise<CycleItem> {
+  let sortOrder = input.sort_order;
+  if (sortOrder === undefined) {
+    const siblings = await db.cycle_items
+      .where('cycle_id')
+      .equals(input.cycle_id)
+      .filter((i) => i.deleted_at === null)
+      .toArray();
+    sortOrder = siblings.reduce((max, i) => Math.max(max, i.sort_order), -1) + 1;
+  }
+
+  const item: CycleItem = {
+    id: createUuid(),
+    cycle_id: input.cycle_id,
+    subject_id: input.subject_id,
+    sort_order: sortOrder,
+    target_minutes: Math.max(5, Math.round(input.target_minutes)),
+    updated_at: nowUtcIso(),
+    deleted_at: null,
+    is_dirty: true,
+  };
+  await db.cycle_items.put(item);
+  return item;
+}
+
+export async function updateCycleItem(
+  id: string,
+  patch: Partial<Pick<CycleItem, 'subject_id' | 'target_minutes' | 'sort_order'>>,
+): Promise<CycleItem | undefined> {
+  const existing = await db.cycle_items.get(id);
+  if (!existing) return undefined;
+  const updated: CycleItem = {
+    ...existing,
+    ...patch,
+    target_minutes:
+      patch.target_minutes !== undefined
+        ? Math.max(5, Math.round(patch.target_minutes))
+        : existing.target_minutes,
+    updated_at: nowUtcIso(),
+    is_dirty: true,
+  };
+  await db.cycle_items.put(updated);
+  return updated;
+}
+
+export async function reorderCycleItems(
+  cycleId: string,
+  orderedItemIds: readonly string[],
+): Promise<void> {
+  const ts = nowUtcIso();
+  await db.transaction('rw', [db.cycle_items], async () => {
+    const items = await db.cycle_items.where('cycle_id').equals(cycleId).toArray();
+    const byId = new Map(items.map((i) => [i.id, i]));
+    for (let idx = 0; idx < orderedItemIds.length; idx += 1) {
+      const item = byId.get(orderedItemIds[idx]);
+      if (item && item.deleted_at === null && item.sort_order !== idx) {
+        await db.cycle_items.put({
+          ...item,
+          sort_order: idx,
+          updated_at: ts,
+          is_dirty: true,
+        });
+      }
+    }
+  });
+}
+
+export async function softDeleteCycleItem(id: string): Promise<void> {
+  const existing = await db.cycle_items.get(id);
+  if (!existing || existing.deleted_at !== null) return;
+  const ts = nowUtcIso();
+  await db.cycle_items.put({
+    ...existing,
+    deleted_at: ts,
+    updated_at: ts,
+    is_dirty: true,
+  });
+}
+
+// ============================================================================
+// SPACED REVIEWS (Phase 2)
+// ============================================================================
+
+export async function scheduleInitialReview(input: {
+  topic_id: string;
+  origin_session_id: string | null;
+  session_local_date: string;
+  settings?: ResolvedAppSettings;
+}): Promise<SpacedReview> {
+  return db.transaction('rw', [db.spaced_reviews, db.app_settings], async () => {
+    const existingPending = await db.spaced_reviews
+      .where('topic_id')
+      .equals(input.topic_id)
+      .filter((r) => r.deleted_at === null && r.status === 'pending')
+      .first();
+
+    // Anti-duplicity guard: never create two pending reviews for the same topic_id
+    if (existingPending) {
+      return existingPending;
+    }
+
+    const resolvedSettings =
+      input.settings ?? normalizeAppSettings(await db.app_settings.get('global'));
+    const plan = buildInitialReviewPlan(input.session_local_date, resolvedSettings);
+    const ts = nowUtcIso();
+
+    const created: SpacedReview = {
+      id: createUuid(),
+      topic_id: input.topic_id,
+      origin_session_id: input.origin_session_id,
+      scheduled_for_date: plan.scheduled_for_date,
+      interval_days: plan.interval_days,
+      step_index: plan.step_index,
+      status: 'pending',
+      completed_session_id: null,
+      completed_at_utc: null,
+      last_accuracy_pct: null,
+      updated_at: ts,
+      deleted_at: null,
+      is_dirty: true,
+    };
+
+    await db.spaced_reviews.put(created);
+    return created;
+  });
+}
+
+export async function completeReviewAndScheduleNext(input: {
+  review_id: string;
+  completed_session_id: string | null;
+  session_local_date: string;
+  accuracy_pct: number | null;
+  settings?: ResolvedAppSettings;
+}): Promise<{ completed: SpacedReview; next: SpacedReview } | undefined> {
+  return db.transaction('rw', [db.spaced_reviews, db.app_settings], async () => {
+    const existing = await db.spaced_reviews.get(input.review_id);
+    if (!existing || existing.deleted_at !== null || existing.status !== 'pending') {
+      return undefined;
+    }
+
+    const resolvedSettings =
+      input.settings ?? normalizeAppSettings(await db.app_settings.get('global'));
+    const ts = nowUtcIso();
+
+    const completed: SpacedReview = {
+      ...existing,
+      status: 'completed',
+      completed_session_id: input.completed_session_id,
+      completed_at_utc: ts,
+      last_accuracy_pct: input.accuracy_pct,
+      updated_at: ts,
+      is_dirty: true,
+    };
+    await db.spaced_reviews.put(completed);
+
+    // Check guard against any other pending review for this topic
+    const otherPending = await db.spaced_reviews
+      .where('topic_id')
+      .equals(existing.topic_id)
+      .filter((r) => r.deleted_at === null && r.status === 'pending' && r.id !== existing.id)
+      .first();
+    if (otherPending) {
+      return { completed, next: otherPending };
+    }
+
+    const nextPlan = calculateNextReview(
+      existing,
+      input.session_local_date,
+      input.accuracy_pct,
+      resolvedSettings,
+    );
+
+    const next: SpacedReview = {
+      id: createUuid(),
+      topic_id: existing.topic_id,
+      origin_session_id: input.completed_session_id ?? existing.origin_session_id,
+      scheduled_for_date: nextPlan.scheduled_for_date,
+      interval_days: nextPlan.interval_days,
+      step_index: nextPlan.step_index,
+      status: 'pending',
+      completed_session_id: null,
+      completed_at_utc: null,
+      last_accuracy_pct: input.accuracy_pct,
+      updated_at: ts,
+      deleted_at: null,
+      is_dirty: true,
+    };
+    await db.spaced_reviews.put(next);
+
+    return { completed, next };
+  });
+}
+
+export async function skipSpacedReview(
+  reviewId: string,
+  postponeDays?: number | null,
+  todayDateKey: string = toLocalDateKey(new Date()),
+): Promise<{ skipped: SpacedReview; postponed?: SpacedReview } | undefined> {
+  return db.transaction('rw', [db.spaced_reviews], async () => {
+    const existing = await db.spaced_reviews.get(reviewId);
+    if (!existing || existing.deleted_at !== null || existing.status !== 'pending') {
+      return undefined;
+    }
+
+    const ts = nowUtcIso();
+    const skipped: SpacedReview = {
+      ...existing,
+      status: 'skipped',
+      completed_at_utc: ts,
+      updated_at: ts,
+      is_dirty: true,
+    };
+    await db.spaced_reviews.put(skipped);
+
+    if (postponeDays && postponeDays > 0) {
+      const otherPending = await db.spaced_reviews
+        .where('topic_id')
+        .equals(existing.topic_id)
+        .filter((r) => r.deleted_at === null && r.status === 'pending' && r.id !== existing.id)
+        .first();
+      if (otherPending) {
+        return { skipped, postponed: otherPending };
+      }
+
+      const postponed: SpacedReview = {
+        id: createUuid(),
+        topic_id: existing.topic_id,
+        origin_session_id: existing.origin_session_id,
+        scheduled_for_date: addDaysToDateKey(todayDateKey, Math.floor(postponeDays)),
+        interval_days: existing.interval_days,
+        step_index: existing.step_index,
+        status: 'pending',
+        completed_session_id: null,
+        completed_at_utc: null,
+        last_accuracy_pct: existing.last_accuracy_pct,
+        updated_at: ts,
+        deleted_at: null,
+        is_dirty: true,
+      };
+      await db.spaced_reviews.put(postponed);
+      return { skipped, postponed };
+    }
+
+    return { skipped };
+  });
+}
+
+export async function applyBatchReschedule(
+  assignments: ReadonlyArray<{ reviewId: string; newDate: string }>,
+): Promise<number> {
+  if (assignments.length === 0) return 0;
+  const ts = nowUtcIso();
+  let updatedCount = 0;
+
+  await db.transaction('rw', [db.spaced_reviews], async () => {
+    for (const a of assignments) {
+      const existing = await db.spaced_reviews.get(a.reviewId);
+      if (existing && existing.deleted_at === null && existing.status === 'pending') {
+        await db.spaced_reviews.put({
+          ...existing,
+          scheduled_for_date: a.newDate,
+          updated_at: ts,
+          is_dirty: true,
+        });
+        updatedCount += 1;
+      }
+    }
+  });
+
+  return updatedCount;
+}
+
+export async function applySessionReviewActions(input: {
+  session: StudySession;
+  completePendingTopicIds: readonly string[];
+  scheduleNewTopicIds: readonly string[];
+  settings?: ResolvedAppSettings;
+}): Promise<{ completedCount: number; scheduledCount: number }> {
+  const { session, completePendingTopicIds, scheduleNewTopicIds } = input;
+  if (completePendingTopicIds.length === 0 && scheduleNewTopicIds.length === 0) {
+    return { completedCount: 0, scheduledCount: 0 };
+  }
+
+  const parsedDate = new Date(session.started_at_utc);
+  const sessionLocalDate = Number.isNaN(parsedDate.getTime())
+    ? toLocalDateKey(new Date())
+    : toLocalDateKey(parsedDate);
+
+  const resolvedSettings =
+    input.settings ?? normalizeAppSettings(await db.app_settings.get('global'));
+
+  let completedCount = 0;
+  let scheduledCount = 0;
+
+  await db.transaction('rw', [db.spaced_reviews], async () => {
+    const completeSet = new Set(completePendingTopicIds);
+    const scheduleSet = new Set(scheduleNewTopicIds);
+    const ts = nowUtcIso();
+
+    for (const topicId of completeSet) {
+      const pending = await db.spaced_reviews
+        .where('topic_id')
+        .equals(topicId)
+        .filter((r) => r.deleted_at === null && r.status === 'pending')
+        .first();
+      if (!pending) continue;
+
+      const { accuracyPct } = extractTopicAccuracyFromSession(
+        session,
+        topicId,
+        resolvedSettings.review_scoring_basis,
+      );
+
+      await db.spaced_reviews.put({
+        ...pending,
+        status: 'completed',
+        completed_session_id: session.id,
+        completed_at_utc: ts,
+        last_accuracy_pct: accuracyPct,
+        updated_at: ts,
+        is_dirty: true,
+      });
+
+      const nextPlan = calculateNextReview(
+        pending,
+        sessionLocalDate,
+        accuracyPct,
+        resolvedSettings,
+      );
+
+      await db.spaced_reviews.put({
+        id: createUuid(),
+        topic_id: topicId,
+        origin_session_id: session.id,
+        scheduled_for_date: nextPlan.scheduled_for_date,
+        interval_days: nextPlan.interval_days,
+        step_index: nextPlan.step_index,
+        status: 'pending',
+        completed_session_id: null,
+        completed_at_utc: null,
+        last_accuracy_pct: accuracyPct,
+        updated_at: ts,
+        deleted_at: null,
+        is_dirty: true,
+      });
+
+      completedCount += 1;
+      scheduledCount += 1;
+    }
+
+    for (const topicId of scheduleSet) {
+      if (completeSet.has(topicId)) continue;
+      const existingPending = await db.spaced_reviews
+        .where('topic_id')
+        .equals(topicId)
+        .filter((r) => r.deleted_at === null && r.status === 'pending')
+        .first();
+      if (existingPending) continue; // Anti-duplicity guard
+
+      const plan = buildInitialReviewPlan(sessionLocalDate, resolvedSettings);
+      await db.spaced_reviews.put({
+        id: createUuid(),
+        topic_id: topicId,
+        origin_session_id: session.id,
+        scheduled_for_date: plan.scheduled_for_date,
+        interval_days: plan.interval_days,
+        step_index: plan.step_index,
+        status: 'pending',
+        completed_session_id: null,
+        completed_at_utc: null,
+        last_accuracy_pct: null,
+        updated_at: ts,
+        deleted_at: null,
+        is_dirty: true,
+      });
+      scheduledCount += 1;
+    }
+  });
+
+  return { completedCount, scheduledCount };
+}
+
+// ============================================================================
+// BULK IMPORT PERSISTENCE
+// ============================================================================
+
+export async function applyBulkSyllabusImport(
+  parsed: ParsedSyllabusResult,
+  examId: string | null,
+): Promise<{ createdSubjects: number; createdTopics: number; linkedExamTopics: number }> {
+  let createdSubjects = 0;
+  let createdTopics = 0;
+  let linkedExamTopics = 0;
+
+  await db.transaction('rw', [db.subjects, db.topics, db.exam_topics], async () => {
+    const existingSubjectsCount = await db.subjects.count();
+    let colorCursor = existingSubjectsCount;
+
+    for (const subjNode of parsed.subjects) {
+      let subjectId = subjNode.existingSubjectId;
+      if (!subjectId) {
+        const ts = nowUtcIso();
+        subjectId = createUuid();
+        const subject: Subject = {
+          id: subjectId,
+          name: subjNode.name,
+          short_name: deriveShortName(subjNode.name),
+          color_hex: SUBJECT_COLOR_PALETTE[colorCursor % SUBJECT_COLOR_PALETTE.length],
+          is_archived: false,
+          updated_at: ts,
+          deleted_at: null,
+          is_dirty: true,
+        };
+        colorCursor += 1;
+        await db.subjects.put(subject);
+        createdSubjects += 1;
+      }
+
+      const persistTopicTree = async (
+        nodes: readonly ParsedTopicNode[],
+        parentTopicId: string | null,
+      ): Promise<void> => {
+        const siblings = await db.topics
+          .where('subject_id')
+          .equals(subjectId as string)
+          .filter((t) => t.deleted_at === null && t.parent_topic_id === parentTopicId)
+          .toArray();
+        let nextSortOrder = siblings.reduce((max, t) => Math.max(max, t.sort_order), -1) + 1;
+
+        for (const node of nodes) {
+          let topicId = node.existingTopicId;
+          if (!topicId) {
+            const ts = nowUtcIso();
+            topicId = createUuid();
+            const created: Topic = {
+              id: topicId,
+              subject_id: subjectId as string,
+              parent_topic_id: parentTopicId,
+              name: node.name,
+              sort_order: nextSortOrder,
+              updated_at: ts,
+              deleted_at: null,
+              is_dirty: true,
+            };
+            nextSortOrder += 1;
+            await db.topics.put(created);
+            createdTopics += 1;
+          }
+
+          if (examId) {
+            const existingLink = await db.exam_topics
+              .where('[exam_id+topic_id]')
+              .equals([examId, topicId])
+              .first();
+            const ts = nowUtcIso();
+
+            if (!existingLink) {
+              await db.exam_topics.put({
+                id: createUuid(),
+                exam_id: examId,
+                topic_id: topicId,
+                syllabus_code: node.syllabusCode,
+                weight: 1,
+                theory_completed: false,
+                updated_at: ts,
+                deleted_at: null,
+                is_dirty: true,
+              });
+              linkedExamTopics += 1;
+            } else if (
+              existingLink.deleted_at !== null ||
+              (node.syllabusCode && !existingLink.syllabus_code)
+            ) {
+              await db.exam_topics.put({
+                ...existingLink,
+                syllabus_code: node.syllabusCode ?? existingLink.syllabus_code,
+                deleted_at: null,
+                updated_at: ts,
+                is_dirty: true,
+              });
+              linkedExamTopics += 1;
+            }
+          }
+
+          if (node.children.length > 0) {
+            await persistTopicTree(node.children, topicId);
+          }
+        }
+      };
+
+      await persistTopicTree(subjNode.topics, null);
+    }
+  });
+
+  return { createdSubjects, createdTopics, linkedExamTopics };
+}
+
+// ============================================================================
+// DIRTY COUNTER
+// ============================================================================
+
+export async function countDirtyEntities(): Promise<number> {
+  const [
+    exams,
+    subjects,
+    topics,
+    examTopics,
+    sessions,
+    settings,
+    cycles,
+    cycleItems,
+    reviews,
+    tombstones,
+  ] = await Promise.all([
+    db.exams.filter((r) => r.is_dirty === true).count(),
+    db.subjects.filter((r) => r.is_dirty === true).count(),
+    db.topics.filter((r) => r.is_dirty === true).count(),
+    db.exam_topics.filter((r) => r.is_dirty === true).count(),
+    db.study_sessions.filter((r) => r.is_dirty === true).count(),
+    db.app_settings.filter((r) => r.is_dirty === true).count(),
+    db.study_cycles.filter((r) => r.is_dirty === true).count(),
+    db.cycle_items.filter((r) => r.is_dirty === true).count(),
+    db.spaced_reviews.filter((r) => r.is_dirty === true).count(),
+    db.pending_tombstones.count(),
+  ]);
+
+  return (
+    exams +
+    subjects +
+    topics +
+    examTopics +
+    sessions +
+    settings +
+    cycles +
+    cycleItems +
+    reviews +
+    tombstones
+  );
+}
