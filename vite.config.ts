@@ -1,4 +1,3 @@
-import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -9,26 +8,16 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
   version: string;
 };
 
-function resolveBuildId(): string {
-  try {
-    const sha = execSync('git rev-parse --short=7 HEAD', {
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-    if (sha) return sha;
-  } catch {
-    // Fallback when git metadata is unavailable
-  }
-  const envSha = process.env.GITHUB_SHA?.trim();
-  if (envSha) return envSha.slice(0, 7);
-  return 'local';
+function resolveBuildNumber(): string {
+  const runNumber = process.env.GITHUB_RUN_NUMBER?.trim();
+  return runNumber || 'local';
 }
 
 export default defineConfig({
   base: './',
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
-    __APP_BUILD__: JSON.stringify(resolveBuildId()),
+    __APP_BUILD__: JSON.stringify(resolveBuildNumber()),
   },
   plugins: [
     react(),

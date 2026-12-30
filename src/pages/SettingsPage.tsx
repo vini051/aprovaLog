@@ -1380,7 +1380,7 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
           title={`Versão ${__APP_VERSION__} · Build ${__APP_BUILD__}`}
           className="font-mono-tabular text-[11px] tracking-wide text-slate-400 dark:text-zinc-500"
         >
-          AprovaLog v{__APP_VERSION__} · {__APP_BUILD__}
+          AprovaLog v{__APP_VERSION__} · build {__APP_BUILD__}
         </span>
       </footer>
     </div>
