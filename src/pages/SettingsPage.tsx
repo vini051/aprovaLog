@@ -1373,6 +1373,15 @@ export function SettingsPage({ focusSection, onClearFocusSection }: SettingsPage
           </div>
         </ModalBackdrop>
       )}
+
+      <footer className="flex items-center justify-center border-t border-slate-200/80 pt-4 pb-1 dark:border-zinc-800/70">
+        <span
+          id="app-version-indicator"
+          className="font-mono-tabular text-[11px] tracking-wide text-slate-400 dark:text-zinc-500"
+        >
+          AprovaLog v{__APP_VERSION__}
+        </span>
+      </footer>
     </div>
   );
 }

@@ -262,8 +262,8 @@ describe('Audit Regression — GitHub Sync Concurrency, LWW Safety, Errors & Sec
       sessions: [
         {
           ...stripLocalFields(session),
-          deleted_at: '2026-12-30T00:00:00.000Z',
-          updated_at: '2026-12-30T00:00:00.000Z',
+          deleted_at: '2099-12-30T00:00:00.000Z',
+          updated_at: '2099-12-30T00:00:00.000Z',
         },
       ],
     };
