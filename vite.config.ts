@@ -8,10 +8,16 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
   version: string;
 };
 
+function resolveBuildNumber(): string {
+  const runNumber = process.env.GITHUB_RUN_NUMBER?.trim();
+  return runNumber || 'local';
+}
+
 export default defineConfig({
   base: './',
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __APP_BUILD__: JSON.stringify(resolveBuildNumber()),
   },
   plugins: [
     react(),
