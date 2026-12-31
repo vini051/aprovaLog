@@ -190,6 +190,8 @@ export interface ActiveTimer {
   selected_topic_ids: string[];
   study_type: StudyType;
   target_review_id?: string | null;
+  custom_work_minutes?: number | null;
+  custom_break_minutes?: number | null;
 }
 
 export const STUDY_TYPE_LABELS: Record<StudyType, string> = {
@@ -337,6 +339,8 @@ export const DEFAULT_ACTIVE_TIMER: ActiveTimer = {
   selected_topic_ids: [],
   study_type: 'theory_pdf',
   target_review_id: null,
+  custom_work_minutes: null,
+  custom_break_minutes: null,
 };
 
 export const SUBJECT_COLOR_PALETTE: readonly string[] = [

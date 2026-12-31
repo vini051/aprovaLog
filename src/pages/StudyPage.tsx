@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Bell,
@@ -7,25 +7,40 @@ import {
   Coffee,
   Flame,
   Pause,
+  Pencil,
   Play,
+  Plus,
   PlusCircle,
   RotateCcw,
   Sun,
   Volume2,
+  X,
 } from 'lucide-react';
 import { db } from '../db/db';
 import { formatClockMs } from '../domain/metrics';
+import {
+  POMODORO_BREAK_MAX_MINUTES,
+  POMODORO_BREAK_MIN_MINUTES,
+  POMODORO_EXTEND_STEP_MINUTES,
+  POMODORO_MAX_PHASE_TARGET_MS,
+  POMODORO_PRESETS,
+  POMODORO_WORK_MAX_MINUTES,
+  POMODORO_WORK_MIN_MINUTES,
+  getPomodoroPhaseTargetMs,
+  parseStrictMinutesInput,
+} from '../domain/pomodoro';
 import { STUDY_TYPE_LABELS, type StudyType } from '../types/domain';
 import { playPomodoroChime } from '../workers/sound';
 import { useAppContext } from '../components/AppContext';
+import { ModalBackdrop } from '../components/ModalBackdrop';
 import { TopicTreeSelector } from '../components/TopicTreeSelector';
 
 const STUDY_TYPES = Object.keys(STUDY_TYPE_LABELS) as StudyType[];
 
 export function StudyPage() {
   const {
-    settings,
     activeTimer,
+    pomodoroDurations,
     displayElapsedMs,
     displayRemainingMs,
     pomodoroPhaseCompleted,
@@ -40,9 +55,16 @@ export function StudyPage() {
     updateTimerSetup,
     switchTimerMode,
     switchPomodoroPhase,
+    setPomodoroOverride,
+    extendPomodoroPhase,
     openFinishTimerModal,
     openManualSessionModal,
   } = useAppContext();
+
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [workInput, setWorkInput] = useState(String(pomodoroDurations.workMinutes));
+  const [breakInput, setBreakInput] = useState(String(pomodoroDurations.breakMinutes));
+  const [editorError, setEditorError] = useState<string | null>(null);
 
   const exams =
     useLiveQuery(() => db.exams.filter((e) => e.deleted_at === null).toArray(), [], []) ?? [];
@@ -79,15 +101,83 @@ export function StudyPage() {
   const isIdle = activeTimer.status === 'idle';
   const isPomodoro = activeTimer.mode === 'pomodoro';
 
+  // Ensure editor closes automatically if timer leaves idle or switches away from Pomodoro
+  useEffect(() => {
+    if ((!isIdle || !isPomodoro) && editorOpen) {
+      setEditorOpen(false);
+    }
+  }, [isIdle, isPomodoro, editorOpen]);
+
+  const effectiveTargetMs = isPomodoro
+    ? isIdle
+      ? getPomodoroPhaseTargetMs(activeTimer.pomodoro_phase, pomodoroDurations)
+      : activeTimer.phase_target_ms
+    : activeTimer.phase_target_ms;
+
+  const isAtMaxTarget = effectiveTargetMs >= POMODORO_MAX_PHASE_TARGET_MS;
+
   const primaryClockDisplay =
     isPomodoro && displayRemainingMs !== null
       ? formatClockMs(displayRemainingMs)
       : formatClockMs(displayElapsedMs);
 
   const pomodoroProgress =
-    isPomodoro && activeTimer.phase_target_ms > 0
-      ? Math.min(100, (displayElapsedMs / activeTimer.phase_target_ms) * 100)
+    isPomodoro && effectiveTargetMs > 0
+      ? Math.min(100, (displayElapsedMs / effectiveTargetMs) * 100)
       : 0;
+
+  const openPomodoroEditor = () => {
+    if (!isPomodoro || !isIdle) return;
+    setWorkInput(String(pomodoroDurations.workMinutes));
+    setBreakInput(String(pomodoroDurations.breakMinutes));
+    setEditorError(null);
+    setEditorOpen(true);
+  };
+
+  const handleApplyPreset = async (workMinutes: number, breakMinutes: number) => {
+    setWorkInput(String(workMinutes));
+    setBreakInput(String(breakMinutes));
+    setEditorError(null);
+    await setPomodoroOverride(workMinutes, breakMinutes);
+    setEditorOpen(false);
+  };
+
+  const handleApplyCustom = async (e: FormEvent) => {
+    e.preventDefault();
+    const parsedWork = parseStrictMinutesInput(
+      workInput,
+      POMODORO_WORK_MIN_MINUTES,
+      POMODORO_WORK_MAX_MINUTES,
+    );
+    if (parsedWork === null) {
+      setEditorError(
+        `Informe um valor inteiro de foco entre ${POMODORO_WORK_MIN_MINUTES} e ${POMODORO_WORK_MAX_MINUTES} minutos.`,
+      );
+      return;
+    }
+
+    const parsedBreak = parseStrictMinutesInput(
+      breakInput,
+      POMODORO_BREAK_MIN_MINUTES,
+      POMODORO_BREAK_MAX_MINUTES,
+    );
+    if (parsedBreak === null) {
+      setEditorError(
+        `Informe um valor inteiro de pausa entre ${POMODORO_BREAK_MIN_MINUTES} e ${POMODORO_BREAK_MAX_MINUTES} minutos.`,
+      );
+      return;
+    }
+
+    setEditorError(null);
+    await setPomodoroOverride(parsedWork, parsedBreak);
+    setEditorOpen(false);
+  };
+
+  const handleRestoreDefaults = async () => {
+    setEditorError(null);
+    await setPomodoroOverride(null, null);
+    setEditorOpen(false);
+  };
 
   const statusText = isRunning
     ? isPomodoro
@@ -157,7 +247,7 @@ export function StudyPage() {
                       : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                   }`}
                 >
-                  Pomodoro ({settings.pomodoro_work_minutes}/{settings.pomodoro_break_minutes}m)
+                  Pomodoro ({pomodoroDurations.workMinutes}/{pomodoroDurations.breakMinutes}m)
                 </button>
               </div>
 
@@ -173,38 +263,103 @@ export function StudyPage() {
                 <button
                   type="button"
                   onClick={() => void switchPomodoroPhase('work')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium tabular-nums transition ${
                     activeTimer.pomodoro_phase === 'work'
                       ? 'border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                       : 'border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/60 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <Flame className="h-3.5 w-3.5" />
-                  Foco ({settings.pomodoro_work_minutes}m)
+                  Foco ({pomodoroDurations.workMinutes}m)
                 </button>
                 <button
                   type="button"
                   onClick={() => void switchPomodoroPhase('break')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium tabular-nums transition ${
                     activeTimer.pomodoro_phase === 'break'
                       ? 'border-sky-300 dark:border-sky-500/40 bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'
                       : 'border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/60 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
                   }`}
                 >
                   <Coffee className="h-3.5 w-3.5" />
-                  Pausa ({settings.pomodoro_break_minutes}m)
+                  Pausa ({pomodoroDurations.breakMinutes}m)
                 </button>
               </div>
             )}
 
             {/* Giant Tabular Clock */}
             <div className="my-8 flex flex-col items-center justify-center text-center sm:my-10">
-              <div
-                id="timer-clock-display"
-                className="font-mono-tabular max-w-full text-5xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50 sm:text-7xl"
-              >
-                {primaryClockDisplay}
-              </div>
+              {isPomodoro && isIdle ? (
+                <button
+                  id="timer-clock-display"
+                  type="button"
+                  onClick={openPomodoroEditor}
+                  title="Clique para ajustar a duração desta sessão"
+                  aria-label={`Tempo do Pomodoro ${primaryClockDisplay}. Clique para ajustar a duração desta sessão`}
+                  className="font-mono-tabular group max-w-full cursor-pointer rounded-2xl px-3 py-1 text-5xl font-semibold tracking-tight text-slate-900 transition hover:bg-slate-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-zinc-50 dark:hover:bg-zinc-800/60 sm:text-7xl"
+                >
+                  {primaryClockDisplay}
+                </button>
+              ) : (
+                <div
+                  id="timer-clock-display"
+                  className="font-mono-tabular max-w-full text-5xl font-semibold tracking-tight text-slate-900 dark:text-zinc-50 sm:text-7xl"
+                >
+                  {primaryClockDisplay}
+                </div>
+              )}
+
+              {/* In-place Pomodoro Session Duration Pill (idle) or +5 min Extension (running/paused) */}
+              {isPomodoro && isIdle && (
+                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    id="btn-pomodoro-edit-duration"
+                    type="button"
+                    onClick={openPomodoroEditor}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600 tabular-nums transition hover:border-emerald-400/70 hover:bg-emerald-50/70 hover:text-emerald-800 dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-300 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-200"
+                  >
+                    <span>
+                      Foco {pomodoroDurations.workMinutes}m • Pausa {pomodoroDurations.breakMinutes}m
+                    </span>
+                    <Pencil className="h-3 w-3 shrink-0 opacity-70" />
+                  </button>
+
+                  {pomodoroDurations.isOverridden && (
+                    <span
+                      id="badge-pomodoro-custom"
+                      className="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300"
+                    >
+                      Personalizado
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {isPomodoro && (isRunning || isPaused) && (
+                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    id="btn-pomodoro-extend-5m"
+                    type="button"
+                    disabled={isAtMaxTarget}
+                    onClick={() => void extendPomodoroPhase(POMODORO_EXTEND_STEP_MINUTES)}
+                    title={
+                      isAtMaxTarget
+                        ? 'Limite máximo de 240 minutos atingido'
+                        : 'Estender o bloco atual em +5 minutos'
+                    }
+                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 tabular-nums transition hover:border-emerald-400/70 hover:bg-emerald-50/70 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-300 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-200"
+                  >
+                    <Plus className="h-3 w-3 shrink-0" />
+                    5 min
+                  </button>
+
+                  {pomodoroDurations.isOverridden && (
+                    <span className="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300">
+                      Personalizado
+                    </span>
+                  )}
+                </div>
+              )}
 
               {isPomodoro && (
                 <div className="mt-4 w-full max-w-sm">
@@ -220,7 +375,7 @@ export function StudyPage() {
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-500 tabular-nums">
                     <span>Decorrido: {formatClockMs(displayElapsedMs)}</span>
-                    <span>Alvo: {formatClockMs(activeTimer.phase_target_ms)}</span>
+                    <span>Alvo: {formatClockMs(effectiveTargetMs)}</span>
                   </div>
                 </div>
               )}
@@ -448,6 +603,155 @@ export function StudyPage() {
           </div>
         </section>
       </div>
+
+      {/* Compact In-Place Pomodoro Session Duration Popover / Modal (idle only) */}
+      {editorOpen && isPomodoro && isIdle && (
+        <ModalBackdrop
+          onClose={() => setEditorOpen(false)}
+          ariaLabelledBy="pomodoro-override-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+        >
+          <div className="flex max-h-[90dvh] w-full max-w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-zinc-800">
+              <div className="min-w-0">
+                <h2
+                  id="pomodoro-override-title"
+                  className="text-sm font-semibold text-slate-900 dark:text-zinc-100"
+                >
+                  Duração desta sessão
+                </h2>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-zinc-400">
+                  Ajuste rápido apenas para esta sessão (não altera o padrão global).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditorOpen(false)}
+                aria-label="Fechar ajuste de duração"
+                className="shrink-0 rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleApplyCustom(e)}
+              className="flex-1 space-y-4 overflow-x-hidden overflow-y-auto p-4"
+            >
+              {/* 1-tap Presets */}
+              <div>
+                <span className="mb-1.5 block text-[11px] font-medium text-slate-600 dark:text-zinc-400">
+                  Presets rápidos (foco/pausa)
+                </span>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {POMODORO_PRESETS.map((preset) => {
+                    const isActivePreset =
+                      pomodoroDurations.workMinutes === preset.workMinutes &&
+                      pomodoroDurations.breakMinutes === preset.breakMinutes;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          void handleApplyPreset(preset.workMinutes, preset.breakMinutes)
+                        }
+                        className={`font-mono-tabular rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                          isActivePreset
+                            ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-500/60 dark:bg-emerald-500/15 dark:text-emerald-200'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:text-zinc-100'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Custom numeric inputs */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="min-w-0">
+                  <label
+                    htmlFor="pomodoro-override-work"
+                    className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
+                  >
+                    Foco (min)
+                  </label>
+                  <input
+                    id="pomodoro-override-work"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={workInput}
+                    onChange={(e) => {
+                      setWorkInput(e.target.value.replace(/\D+/g, ''));
+                      setEditorError(null);
+                    }}
+                    placeholder="50"
+                    className="font-mono-tabular w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                  />
+                  <span className="mt-1 block text-[10px] text-slate-400 dark:text-zinc-500 tabular-nums">
+                    {POMODORO_WORK_MIN_MINUTES} a {POMODORO_WORK_MAX_MINUTES} min
+                  </span>
+                </div>
+
+                <div className="min-w-0">
+                  <label
+                    htmlFor="pomodoro-override-break"
+                    className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-zinc-400"
+                  >
+                    Pausa (min)
+                  </label>
+                  <input
+                    id="pomodoro-override-break"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={breakInput}
+                    onChange={(e) => {
+                      setBreakInput(e.target.value.replace(/\D+/g, ''));
+                      setEditorError(null);
+                    }}
+                    placeholder="10"
+                    className="font-mono-tabular w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                  />
+                  <span className="mt-1 block text-[10px] text-slate-400 dark:text-zinc-500 tabular-nums">
+                    {POMODORO_BREAK_MIN_MINUTES} a {POMODORO_BREAK_MAX_MINUTES} min
+                  </span>
+                </div>
+              </div>
+
+              {editorError && (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                  {editorError}
+                </p>
+              )}
+
+              <div className="flex flex-col gap-2 border-t border-slate-200 pt-3 dark:border-zinc-800">
+                <button
+                  id="btn-pomodoro-override-apply"
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+                >
+                  Aplicar
+                </button>
+
+                {pomodoroDurations.isOverridden && (
+                  <button
+                    id="btn-pomodoro-override-restore"
+                    type="button"
+                    onClick={() => void handleRestoreDefaults()}
+                    className="inline-flex w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600 tabular-nums transition hover:bg-slate-100 hover:text-slate-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                  >
+                    Restaurar padrão ({pomodoroDurations.defaultWorkMinutes}m/
+                    {pomodoroDurations.defaultBreakMinutes}m)
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        </ModalBackdrop>
+      )}
     </div>
   );
 }
