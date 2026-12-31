@@ -10,6 +10,10 @@ export type TimerWorkerCommand =
       phaseTargetMs: number;
     }
   | {
+      type: 'UPDATE_TARGET';
+      phaseTargetMs: number;
+    }
+  | {
       type: 'STOP';
     };
 
@@ -85,6 +89,19 @@ workerScope.onmessage = (event: MessageEvent<TimerWorkerCommand>) => {
   if (msg.type === 'STOP') {
     clearTimerLoop();
     phaseCompletedEmitted = false;
+    return;
+  }
+
+  if (msg.type === 'UPDATE_TARGET') {
+    phaseTargetMs = sanitizeMs(msg.phaseTargetMs);
+    const safeStart = Number.isFinite(startedAtMs) ? startedAtMs : Date.now();
+    const elapsedMs = sanitizeMs(pausedAccumulatedMs) + Math.max(0, Date.now() - safeStart);
+    if (elapsedMs < phaseTargetMs) {
+      phaseCompletedEmitted = false;
+    }
+    if (intervalId !== null) {
+      emitTick();
+    }
     return;
   }
 

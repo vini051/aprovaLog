@@ -28,6 +28,17 @@ import {
   extractTopicAccuracyFromSession,
 } from '../domain/reviewEngine';
 import { getStartOfLocalDayIsoUtc, toLocalDateKey } from '../domain/streak';
+import {
+  POMODORO_BREAK_MAX_MINUTES,
+  POMODORO_BREAK_MIN_MINUTES,
+  POMODORO_EXTEND_STEP_MS,
+  POMODORO_WORK_MAX_MINUTES,
+  POMODORO_WORK_MIN_MINUTES,
+  clampInt,
+  computeExtendedPhaseTarget,
+  getPomodoroPhaseTargetMs,
+  resolvePomodoroMinutes,
+} from '../domain/pomodoro';
 
 export function nowUtcIso(): string {
   return new Date().toISOString();
@@ -613,13 +624,115 @@ export async function saveActiveTimer(timer: ActiveTimer): Promise<void> {
 }
 
 export async function resetActiveTimer(workMinutes = 50): Promise<ActiveTimer> {
+  const safeWork = clampInt(workMinutes, POMODORO_WORK_MIN_MINUTES, POMODORO_WORK_MAX_MINUTES, 50);
   const fresh: ActiveTimer = {
     ...DEFAULT_ACTIVE_TIMER,
-    phase_target_ms: workMinutes * 60 * 1000,
+    phase_target_ms: safeWork * 60 * 1000,
     target_review_id: null,
+    custom_work_minutes: null,
+    custom_break_minutes: null,
   };
   await db.active_timer.put(fresh);
   return fresh;
+}
+
+/**
+ * Applies or clears a local-only Pomodoro session override on `active_timer` while `status === 'idle'`.
+ * Never mutates `app_settings` and never sets `is_dirty`.
+ */
+export async function applyPomodoroSessionOverride(
+  workMinutes: number | null,
+  breakMinutes: number | null,
+): Promise<ActiveTimer> {
+  const current: ActiveTimer = (await db.active_timer.get('current')) ?? { ...DEFAULT_ACTIVE_TIMER };
+  if (current.status !== 'idle') {
+    return current;
+  }
+
+  const appSettings = normalizeAppSettings(await db.app_settings.get('global'));
+  const defaults = resolvePomodoroMinutes(
+    { custom_work_minutes: null, custom_break_minutes: null },
+    appSettings,
+  );
+
+  let nextCustomWork: number | null = null;
+  let nextCustomBreak: number | null = null;
+
+  if (workMinutes !== null || breakMinutes !== null) {
+    const clampedWork =
+      workMinutes !== null && Number.isFinite(workMinutes)
+        ? clampInt(workMinutes, POMODORO_WORK_MIN_MINUTES, POMODORO_WORK_MAX_MINUTES, defaults.defaultWorkMinutes)
+        : defaults.defaultWorkMinutes;
+    const clampedBreak =
+      breakMinutes !== null && Number.isFinite(breakMinutes)
+        ? clampInt(breakMinutes, POMODORO_BREAK_MIN_MINUTES, POMODORO_BREAK_MAX_MINUTES, defaults.defaultBreakMinutes)
+        : defaults.defaultBreakMinutes;
+
+    if (clampedWork !== defaults.defaultWorkMinutes || clampedBreak !== defaults.defaultBreakMinutes) {
+      nextCustomWork = clampedWork;
+      nextCustomBreak = clampedBreak;
+    }
+  }
+
+  const resolved = resolvePomodoroMinutes(
+    { custom_work_minutes: nextCustomWork, custom_break_minutes: nextCustomBreak },
+    appSettings,
+  );
+
+  const next: ActiveTimer = {
+    ...current,
+    id: 'current',
+    custom_work_minutes: nextCustomWork,
+    custom_break_minutes: nextCustomBreak,
+    phase_target_ms: getPomodoroPhaseTargetMs(current.pomodoro_phase, resolved),
+  };
+
+  await db.active_timer.put(next);
+  return next;
+}
+
+/**
+ * Extends the active or paused Pomodoro phase target by `incrementMs` (default +5 min, capped at 240 min)
+ * without pausing or altering `started_at_utc` or `paused_accumulated_ms`.
+ */
+export async function extendActivePomodoroPhase(
+  incrementMs = POMODORO_EXTEND_STEP_MS,
+  nowMs = Date.now(),
+): Promise<{ timer: ActiveTimer; remainingMs: number; capped: boolean }> {
+  const current: ActiveTimer = (await db.active_timer.get('current')) ?? { ...DEFAULT_ACTIVE_TIMER };
+  if (current.mode !== 'pomodoro' || current.status === 'idle') {
+    return { timer: current, remainingMs: 0, capped: false };
+  }
+
+  const pausedBase =
+    Number.isFinite(current.paused_accumulated_ms) && current.paused_accumulated_ms > 0
+      ? current.paused_accumulated_ms
+      : 0;
+  let elapsedMs = pausedBase;
+  if (current.status === 'running' && current.started_at_utc) {
+    const startedMs = Date.parse(current.started_at_utc);
+    if (!Number.isNaN(startedMs)) {
+      elapsedMs = pausedBase + Math.max(0, nowMs - startedMs);
+    }
+  }
+
+  const { nextPhaseTargetMs, remainingMs, capped } = computeExtendedPhaseTarget(
+    current.phase_target_ms,
+    elapsedMs,
+    incrementMs,
+  );
+
+  const next: ActiveTimer = {
+    ...current,
+    id: 'current',
+    phase_target_ms: nextPhaseTargetMs,
+  };
+
+  if (nextPhaseTargetMs !== current.phase_target_ms) {
+    await db.active_timer.put(next);
+  }
+
+  return { timer: next, remainingMs, capped };
 }
 
 // ============================================================================

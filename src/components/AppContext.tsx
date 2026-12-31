@@ -11,12 +11,20 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import {
+  applyPomodoroSessionOverride,
   countDirtyEntities,
   ensureInitialRecords,
+  extendActivePomodoroPhase,
   resetActiveTimer,
   saveActiveTimer,
 } from '../db/repositories';
 import { requestPersistentStorage } from '../db/initStorage';
+import {
+  POMODORO_EXTEND_STEP_MINUTES,
+  getPomodoroPhaseTargetMs,
+  resolvePomodoroMinutes,
+  type ResolvedPomodoroDurations,
+} from '../domain/pomodoro';
 import { filterReviewsWithActiveTopics } from '../domain/reviewEngine';
 import { toLocalDateKey } from '../domain/streak';
 import {
@@ -98,6 +106,7 @@ export interface StudyTimerPreset {
 interface AppContextValue {
   settings: ResolvedAppSettings;
   activeTimer: ActiveTimer;
+  pomodoroDurations: ResolvedPomodoroDurations;
   displayElapsedMs: number;
   displayRemainingMs: number | null;
   pomodoroPhaseCompleted: boolean;
@@ -118,6 +127,8 @@ interface AppContextValue {
   prepareStudyTimerPreset: (preset: StudyTimerPreset) => Promise<void>;
   switchTimerMode: (mode: TimerMode) => Promise<void>;
   switchPomodoroPhase: (phase: PomodoroPhase) => Promise<void>;
+  setPomodoroOverride: (workMinutes: number | null, breakMinutes: number | null) => Promise<void>;
+  extendPomodoroPhase: (incrementMinutes?: number) => Promise<void>;
   openFinishTimerModal: () => void;
 
   // Session modal
@@ -256,6 +267,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const settings = useMemo(() => normalizeAppSettings(dbSettings), [dbSettings]);
   const activeTimer = dbTimer ?? DEFAULT_ACTIVE_TIMER;
+  const pomodoroDurations = useMemo(
+    () => resolvePomodoroMinutes(activeTimer, settings),
+    [activeTimer, settings],
+  );
 
   const dueReviewsBadge = useMemo(() => {
     const validPending = filterReviewsWithActiveTopics(
@@ -536,10 +551,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       Number.isFinite(activeTimer.paused_accumulated_ms) && activeTimer.paused_accumulated_ms > 0
         ? activeTimer.paused_accumulated_ms
         : 0;
+    const effectiveIdleTargetMs = getPomodoroPhaseTargetMs(
+      activeTimer.pomodoro_phase,
+      pomodoroDurations,
+    );
+    const targetForDisplay =
+      activeTimer.status === 'idle' ? effectiveIdleTargetMs : activeTimer.phase_target_ms;
     setDisplayElapsedMs(pausedMs);
     setDisplayRemainingMs(
       activeTimer.mode === 'pomodoro'
-        ? Math.max(0, activeTimer.phase_target_ms - pausedMs)
+        ? Math.max(0, targetForDisplay - pausedMs)
         : null,
     );
     if (activeTimer.status === 'idle') {
@@ -552,6 +573,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     activeTimer.mode,
     activeTimer.pomodoro_phase,
     activeTimer.phase_target_ms,
+    pomodoroDurations,
     handlePomodoroPhaseComplete,
   ]);
 
@@ -601,11 +623,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Unlock Web Audio API synchronously inside the user gesture for reliable Pomodoro chimes
     unlockAudioContext();
     setPomodoroPhaseCompleted(false);
+    const resolvedTargetMs = getPomodoroPhaseTargetMs(
+      activeTimer.pomodoro_phase,
+      pomodoroDurations,
+    );
+    // Preserve any in-session +5 min extensions when resuming from paused
     const targetMs =
       activeTimer.mode === 'pomodoro'
-        ? activeTimer.pomodoro_phase === 'work'
-          ? settings.pomodoro_work_minutes * 60 * 1000
-          : settings.pomodoro_break_minutes * 60 * 1000
+        ? activeTimer.status === 'paused' &&
+          Number.isFinite(activeTimer.phase_target_ms) &&
+          activeTimer.phase_target_ms > 0
+          ? activeTimer.phase_target_ms
+          : resolvedTargetMs
         : activeTimer.phase_target_ms;
 
     await saveActiveTimer({
@@ -614,7 +643,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       started_at_utc: new Date().toISOString(),
       phase_target_ms: targetMs,
     });
-  }, [activeTimer, settings.pomodoro_break_minutes, settings.pomodoro_work_minutes]);
+  }, [activeTimer, pomodoroDurations]);
 
   const pauseTimer = useCallback(async () => {
     if (activeTimer.status !== 'running') return;
@@ -629,18 +658,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const discardTimer = useCallback(async () => {
     setPomodoroPhaseCompleted(false);
+    const defaultDurations = resolvePomodoroMinutes(
+      { custom_work_minutes: null, custom_break_minutes: null },
+      settings,
+    );
     await saveActiveTimer({
       ...activeTimer,
       status: 'idle',
       started_at_utc: null,
       paused_accumulated_ms: 0,
       target_review_id: null,
-      phase_target_ms:
-        activeTimer.pomodoro_phase === 'work'
-          ? settings.pomodoro_work_minutes * 60 * 1000
-          : settings.pomodoro_break_minutes * 60 * 1000,
+      custom_work_minutes: null,
+      custom_break_minutes: null,
+      phase_target_ms: getPomodoroPhaseTargetMs(activeTimer.pomodoro_phase, defaultDurations),
     });
-  }, [activeTimer, settings.pomodoro_break_minutes, settings.pomodoro_work_minutes]);
+  }, [activeTimer, settings]);
 
   const updateTimerSetup = useCallback(
     async (patch: Partial<Omit<ActiveTimer, 'id'>>) => {
@@ -681,10 +713,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...activeTimer,
         mode,
         pomodoro_phase: 'work',
-        phase_target_ms: settings.pomodoro_work_minutes * 60 * 1000,
+        phase_target_ms: getPomodoroPhaseTargetMs('work', pomodoroDurations),
       });
     },
-    [activeTimer, pushToast, settings.pomodoro_work_minutes],
+    [activeTimer, pomodoroDurations, pushToast],
   );
 
   const switchPomodoroPhase = useCallback(
@@ -697,15 +729,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
         pomodoro_phase: phase,
         started_at_utc: null,
         paused_accumulated_ms: 0,
-        phase_target_ms:
-          (phase === 'work'
-            ? settings.pomodoro_work_minutes
-            : settings.pomodoro_break_minutes) *
-          60 *
-          1000,
+        phase_target_ms: getPomodoroPhaseTargetMs(phase, pomodoroDurations),
       });
     },
-    [activeTimer, settings.pomodoro_break_minutes, settings.pomodoro_work_minutes],
+    [activeTimer, pomodoroDurations],
+  );
+
+  const setPomodoroOverride = useCallback(
+    async (workMinutes: number | null, breakMinutes: number | null) => {
+      if (activeTimer.status !== 'idle') return;
+      setPomodoroPhaseCompleted(false);
+      await applyPomodoroSessionOverride(workMinutes, breakMinutes);
+    },
+    [activeTimer.status],
+  );
+
+  const extendPomodoroPhase = useCallback(
+    async (incrementMinutes = POMODORO_EXTEND_STEP_MINUTES) => {
+      if (activeTimer.mode !== 'pomodoro' || activeTimer.status === 'idle') return;
+      const { timer, remainingMs, capped } = await extendActivePomodoroPhase(
+        incrementMinutes * 60 * 1000,
+      );
+      if (capped) {
+        pushToast({
+          tone: 'info',
+          message: 'Limite máximo de 240 minutos por bloco atingido.',
+        });
+        return;
+      }
+      if (remainingMs > 0) {
+        setPomodoroPhaseCompleted(false);
+      }
+      if (timer.status === 'running' && workerRef.current) {
+        workerRef.current.postMessage({
+          type: 'UPDATE_TARGET',
+          phaseTargetMs: timer.phase_target_ms,
+        } satisfies TimerWorkerCommand);
+      }
+    },
+    [activeTimer.mode, activeTimer.status, pushToast],
   );
 
   const openFinishTimerModal = useCallback(() => {
@@ -776,15 +838,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       study_type: activeTimer.study_type,
       mode: activeTimer.mode,
     };
-    const reset = await resetActiveTimer(settings.pomodoro_work_minutes);
+    const defaultDurations = resolvePomodoroMinutes(
+      { custom_work_minutes: null, custom_break_minutes: null },
+      settings,
+    );
+    const reset = await resetActiveTimer(defaultDurations.defaultWorkMinutes);
     await saveActiveTimer({
       ...reset,
       ...preserved,
       pomodoro_phase: 'work',
-      phase_target_ms: settings.pomodoro_work_minutes * 60 * 1000,
+      phase_target_ms: defaultDurations.defaultWorkMinutes * 60 * 1000,
       target_review_id: null,
+      custom_work_minutes: null,
+      custom_break_minutes: null,
     });
-  }, [activeTimer, settings.pomodoro_work_minutes]);
+  }, [activeTimer, settings]);
 
   // Sync trigger
   const refreshSyncMeta = useCallback(async () => {
@@ -912,6 +980,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       settings,
       activeTimer,
+      pomodoroDurations,
       displayElapsedMs,
       displayRemainingMs,
       pomodoroPhaseCompleted,
@@ -928,6 +997,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       prepareStudyTimerPreset,
       switchTimerMode,
       switchPomodoroPhase,
+      setPomodoroOverride,
+      extendPomodoroPhase,
       openFinishTimerModal,
       sessionModalDraft,
       openManualSessionModal,
@@ -959,6 +1030,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [
       settings,
       activeTimer,
+      pomodoroDurations,
       displayElapsedMs,
       displayRemainingMs,
       pomodoroPhaseCompleted,
@@ -974,6 +1046,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       prepareStudyTimerPreset,
       switchTimerMode,
       switchPomodoroPhase,
+      setPomodoroOverride,
+      extendPomodoroPhase,
       openFinishTimerModal,
       sessionModalDraft,
       openManualSessionModal,
