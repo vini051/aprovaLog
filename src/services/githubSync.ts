@@ -437,20 +437,29 @@ async function saveSyncMeta(path: string, sha: string | null): Promise<void> {
 }
 
 /**
- * Applies synced/merged records into IndexedDB safely using LWW per entity.
- * Prevents a slow network sync from overwriting newer edits made locally while the request was in flight,
- * and clears `is_dirty` ONLY for versions that still match the synced snapshot.
- * Returns the exact number of remote records newly inserted or updated locally.
+ * Applies synced/merged records into IndexedDB safely using LWW per entity in a single batch.
+ * Performs 1 read (`toArray`) + 1 `bulkPut` strictly for new, remotely updated, or dirty-to-clean rows,
+ * emitting 0 writes for already-clean identical rows and preserving newer in-flight local edits.
  */
 async function applySyncedCollectionToDexie<T extends SyncableBase>(
   table: EntityTable<T, 'id'>,
   mergedItems: readonly CleanEntity<T>[],
 ): Promise<number> {
+  if (mergedItems.length === 0) return 0;
+
+  const existingRows = await table.toArray();
+  const localById = new Map<string, T>();
+  for (const row of existingRows) {
+    localById.set(row.id, row);
+  }
+
+  const toPut: T[] = [];
   let appliedRemoteCount = 0;
+
   for (const item of mergedItems) {
-    const currentLocal = await table.where('id').equals(item.id).first();
+    const currentLocal = localById.get(item.id);
     if (!currentLocal) {
-      await table.put({ ...(item as unknown as T), is_dirty: false });
+      toPut.push({ ...(item as unknown as T), is_dirty: false });
       appliedRemoteCount += 1;
       continue;
     }
@@ -458,17 +467,25 @@ async function applySyncedCollectionToDexie<T extends SyncableBase>(
     const { winner, source } = resolveEntityLww<T>(currentLocal, item);
     if (source === 'remote') {
       if (!deepEqual(stripLocalFields<T>(currentLocal), winner)) {
+        toPut.push({ ...(winner as unknown as T), is_dirty: false });
         appliedRemoteCount += 1;
+      } else if (currentLocal.is_dirty === true) {
+        toPut.push({ ...currentLocal, is_dirty: false });
       }
-      await table.put({ ...(winner as unknown as T), is_dirty: false });
     } else if (
+      currentLocal.is_dirty === true &&
       currentLocal.updated_at === item.updated_at &&
       deepEqual(stripLocalFields<T>(currentLocal), item)
     ) {
-      await table.put({ ...currentLocal, is_dirty: false });
+      toPut.push({ ...currentLocal, is_dirty: false });
     }
-    // Otherwise currentLocal was modified locally while sync was in flight — preserve it with is_dirty intact
+    // Otherwise: either already clean & identical (0 writes) or modified locally while sync was in flight
   }
+
+  if (toPut.length > 0) {
+    await table.bulkPut(toPut);
+  }
+
   return appliedRemoteCount;
 }
 
@@ -492,12 +509,23 @@ async function syncTaxonomy(config: GitHubSyncConfig): Promise<FileSyncOutcome> 
   for (let attempt = 1; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
     const remote = await fetchRemoteJsonFile<TaxonomyPayload>(config, TAXONOMY_PATH);
 
-    const [localExams, localSubjects, localTopics, localExamTopics] = await Promise.all([
+    const [savedMeta, localExams, localSubjects, localTopics, localExamTopics] = await Promise.all([
+      db.sync_meta.get(TAXONOMY_PATH),
       db.exams.toArray(),
       db.subjects.toArray(),
       db.topics.toArray(),
       db.exam_topics.toArray(),
     ]);
+
+    const hasDirtyLocal =
+      localExams.some((e) => e.is_dirty === true) ||
+      localSubjects.some((s) => s.is_dirty === true) ||
+      localTopics.some((t) => t.is_dirty === true) ||
+      localExamTopics.some((et) => et.is_dirty === true);
+
+    if (remote.exists && remote.sha !== null && savedMeta?.sha === remote.sha && !hasDirtyLocal) {
+      return { pulled: true, pushed: false, pulledCount: 0, pushedCount: 0 };
+    }
 
     const examsRes = mergeCollectionsLww(localExams, remote.content?.exams ?? []);
     const subjectsRes = mergeCollectionsLww(localSubjects, remote.content?.subjects ?? []);
@@ -584,17 +612,28 @@ async function syncTaxonomy(config: GitHubSyncConfig): Promise<FileSyncOutcome> 
 
     let pulledCount = 0;
     if (remote.exists) {
-      await db.transaction(
-        'rw',
-        [db.exams, db.subjects, db.topics, db.exam_topics],
-        async () => {
-          pulledCount += await applySyncedCollectionToDexie(db.exams, examsRes.merged);
-          pulledCount += await applySyncedCollectionToDexie(db.subjects, subjectsRes.merged);
-          pulledCount += await applySyncedCollectionToDexie(db.topics, topicsRes.merged);
-          pulledCount += await applySyncedCollectionToDexie(db.exam_topics, examTopicsRes.merged);
-        },
-      );
-      await saveSyncMeta(TAXONOMY_PATH, remote.sha);
+      const totalRemoteChanged =
+        examsRes.remoteChangedCount +
+        subjectsRes.remoteChangedCount +
+        topicsRes.remoteChangedCount +
+        examTopicsRes.remoteChangedCount;
+
+      if (totalRemoteChanged > 0 || hasDirtyLocal) {
+        await db.transaction(
+          'rw',
+          [db.exams, db.subjects, db.topics, db.exam_topics],
+          async () => {
+            pulledCount += await applySyncedCollectionToDexie(db.exams, examsRes.merged);
+            pulledCount += await applySyncedCollectionToDexie(db.subjects, subjectsRes.merged);
+            pulledCount += await applySyncedCollectionToDexie(db.topics, topicsRes.merged);
+            pulledCount += await applySyncedCollectionToDexie(db.exam_topics, examTopicsRes.merged);
+          },
+        );
+      }
+
+      if (savedMeta?.sha !== remote.sha) {
+        await saveSyncMeta(TAXONOMY_PATH, remote.sha);
+      }
     }
 
     return { pulled: remote.exists, pushed: false, pulledCount, pushedCount: 0 };
@@ -619,12 +658,13 @@ async function applySyncedSettingsToDexie(
       await db.app_settings.put({ ...check.winner, is_dirty: false });
       appliedRemote = 1;
     } else if (
+      currentLocal.is_dirty === true &&
       currentLocal.updated_at === syncedWinner.updated_at &&
       deepEqual(stripLocalFields(normalizeAppSettings(currentLocal)), syncedWinner)
     ) {
       await db.app_settings.put({ ...syncedWinner, is_dirty: false });
     }
-    // If currentLocal is strictly newer (edited while sync was in flight), keep it dirty
+    // If already clean & identical (0 writes), or strictly newer locally (keep dirty)
   });
   return appliedRemote;
 }
@@ -632,7 +672,23 @@ async function applySyncedSettingsToDexie(
 async function syncSettings(config: GitHubSyncConfig): Promise<FileSyncOutcome> {
   for (let attempt = 1; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
     const remote = await fetchRemoteJsonFile<SettingsPayload>(config, SETTINGS_PATH);
-    const local = (await db.app_settings.get('global')) ?? {
+    const [savedMeta, localRecord] = await Promise.all([
+      db.sync_meta.get(SETTINGS_PATH),
+      db.app_settings.get('global'),
+    ]);
+
+    const hasDirtyLocal = localRecord?.is_dirty === true;
+    if (
+      remote.exists &&
+      remote.sha !== null &&
+      savedMeta?.sha === remote.sha &&
+      localRecord !== undefined &&
+      !hasDirtyLocal
+    ) {
+      return { pulled: true, pushed: false, pulledCount: 0, pushedCount: 0 };
+    }
+
+    const local = localRecord ?? {
       ...DEFAULT_APP_SETTINGS,
       is_dirty: false,
     };
@@ -686,8 +742,12 @@ async function syncSettings(config: GitHubSyncConfig): Promise<FileSyncOutcome> 
 
     let pulledCount = 0;
     if (remote.exists) {
-      pulledCount = await applySyncedSettingsToDexie(res.winner);
-      await saveSyncMeta(SETTINGS_PATH, remote.sha);
+      if (res.changedLocally || hasDirtyLocal || localRecord === undefined) {
+        pulledCount = await applySyncedSettingsToDexie(res.winner);
+      }
+      if (savedMeta?.sha !== remote.sha) {
+        await saveSyncMeta(SETTINGS_PATH, remote.sha);
+      }
     }
 
     return {
@@ -748,13 +808,8 @@ async function syncMonthSessions(
 
   for (let attempt = 1; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
     const remote = await fetchRemoteJsonFile<MonthlySessionsPayload>(config, path);
-    const remoteSessions = remote.content?.sessions ?? [];
-    const remoteMap = new Map<string, CleanEntity<StudySession>>();
-    for (const rs of remoteSessions) {
-      remoteMap.set(rs.id, stripLocalFields(rs));
-    }
-
-    const [allLocalSessions, pendingForMonth] = await Promise.all([
+    const [savedMeta, allLocalSessions, pendingForMonth] = await Promise.all([
+      db.sync_meta.get(path),
       db.study_sessions.toArray(),
       db.pending_tombstones.where('month_key').equals(monthKey).toArray(),
     ]);
@@ -766,6 +821,24 @@ async function syncMonthSessions(
       if (monthKeyFromIso(s.started_at_utc) === monthKey) {
         localForMonth.push(s);
       }
+    }
+
+    const hasDirtyInMonth = localForMonth.some((s) => s.is_dirty === true);
+
+    if (
+      remote.exists &&
+      remote.sha !== null &&
+      savedMeta?.sha === remote.sha &&
+      !hasDirtyInMonth &&
+      pendingForMonth.length === 0
+    ) {
+      return { pulled: true, pushed: false, pulledCount: 0, pushedCount: 0 };
+    }
+
+    const remoteSessions = remote.content?.sessions ?? [];
+    const remoteMap = new Map<string, CleanEntity<StudySession>>();
+    for (const rs of remoteSessions) {
+      remoteMap.set(rs.id, stripLocalFields(rs));
     }
 
     const localInputs: StudySession[] = [...localForMonth];
@@ -824,49 +897,76 @@ async function syncMonthSessions(
       pushed = true;
     }
 
-    // Apply merged results into local Dexie without letting an old-month tombstone overwrite a newer moved session
+    // Apply merged results into local Dexie in a single batch without letting an old-month tombstone overwrite a newer moved session
     let appliedRemoteChanges = 0;
-    await db.transaction('rw', [db.study_sessions, db.pending_tombstones], async () => {
-      for (const item of mergeRes.merged) {
-        const currentLocal = await db.study_sessions.get(item.id);
-        if (!currentLocal) {
-          await db.study_sessions.put({ ...item, is_dirty: false });
-          appliedRemoteChanges += 1;
-          continue;
+    const needsLocalTx =
+      pushed ||
+      mergeRes.remoteChangedCount > 0 ||
+      hasDirtyInMonth ||
+      pendingForMonth.length > 0;
+
+    if (needsLocalTx) {
+      await db.transaction('rw', [db.study_sessions, db.pending_tombstones], async () => {
+        const currentRows = await db.study_sessions.toArray();
+        const currentById = new Map<string, StudySession>();
+        for (const row of currentRows) {
+          currentById.set(row.id, row);
         }
 
-        const { winner, source } = resolveEntityLww(currentLocal, item);
-        if (source === 'remote') {
-          if (!deepEqual(stripLocalFields(currentLocal), winner)) {
+        const toPut: StudySession[] = [];
+
+        for (const item of mergeRes.merged) {
+          const currentLocal = currentById.get(item.id);
+          if (!currentLocal) {
+            toPut.push({ ...item, is_dirty: false });
             appliedRemoteChanges += 1;
+            continue;
           }
-          await db.study_sessions.put({ ...winner, is_dirty: false });
-        } else if (
-          currentLocal.updated_at === item.updated_at &&
-          monthKeyFromIso(currentLocal.started_at_utc) === monthKey &&
-          !tombstoneIdsForMonth.has(item.id) &&
-          deepEqual(stripLocalFields(currentLocal), item)
-        ) {
-          // Exact version we just verified/pushed is clean now
-          await db.study_sessions.put({ ...currentLocal, is_dirty: false });
-        }
-      }
 
-      if (pendingForMonth.length > 0) {
-        const mergedById = new Map(mergeRes.merged.map((m) => [m.id, m]));
-        for (const pt of pendingForMonth) {
-          const mergedItem = mergedById.get(pt.id);
-          const alreadyTombstonedOnRemote =
-            remote.exists && mergedItem !== undefined && mergedItem.deleted_at !== null;
-          const movedBackLocally = localForMonth.some((s) => s.id === pt.id);
-          if (pushed || alreadyTombstonedOnRemote || movedBackLocally) {
-            await db.pending_tombstones.delete([pt.id, pt.month_key]);
+          const { winner, source } = resolveEntityLww(currentLocal, item);
+          if (source === 'remote') {
+            if (!deepEqual(stripLocalFields(currentLocal), winner)) {
+              toPut.push({ ...winner, is_dirty: false });
+              appliedRemoteChanges += 1;
+            } else if (currentLocal.is_dirty === true) {
+              toPut.push({ ...currentLocal, is_dirty: false });
+            }
+          } else if (
+            currentLocal.is_dirty === true &&
+            currentLocal.updated_at === item.updated_at &&
+            monthKeyFromIso(currentLocal.started_at_utc) === monthKey &&
+            !tombstoneIdsForMonth.has(item.id) &&
+            deepEqual(stripLocalFields(currentLocal), item)
+          ) {
+            // Exact version we just verified/pushed is clean now
+            toPut.push({ ...currentLocal, is_dirty: false });
           }
         }
-      }
-    });
 
-    if (remote.exists || pushed) {
+        if (toPut.length > 0) {
+          await db.study_sessions.bulkPut(toPut);
+        }
+
+        if (pendingForMonth.length > 0) {
+          const mergedById = new Map(mergeRes.merged.map((m) => [m.id, m]));
+          const keysToDelete: [string, string][] = [];
+          for (const pt of pendingForMonth) {
+            const mergedItem = mergedById.get(pt.id);
+            const alreadyTombstonedOnRemote =
+              remote.exists && mergedItem !== undefined && mergedItem.deleted_at !== null;
+            const movedBackLocally = localForMonth.some((s) => s.id === pt.id);
+            if (pushed || alreadyTombstonedOnRemote || movedBackLocally) {
+              keysToDelete.push([pt.id, pt.month_key]);
+            }
+          }
+          if (keysToDelete.length > 0) {
+            await db.pending_tombstones.bulkDelete(keysToDelete);
+          }
+        }
+      });
+    }
+
+    if ((remote.exists || pushed) && (pushed || savedMeta?.sha !== newSha)) {
       await saveSyncMeta(path, newSha);
     }
 
@@ -885,10 +985,19 @@ async function syncCycles(config: GitHubSyncConfig): Promise<FileSyncOutcome> {
   for (let attempt = 1; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
     const remote = await fetchRemoteJsonFile<CyclesPayload>(config, CYCLES_PATH);
 
-    const [localCycles, localItems] = await Promise.all([
+    const [savedMeta, localCycles, localItems] = await Promise.all([
+      db.sync_meta.get(CYCLES_PATH),
       db.study_cycles.toArray(),
       db.cycle_items.toArray(),
     ]);
+
+    const hasDirtyLocal =
+      localCycles.some((c) => c.is_dirty === true) ||
+      localItems.some((i) => i.is_dirty === true);
+
+    if (remote.exists && remote.sha !== null && savedMeta?.sha === remote.sha && !hasDirtyLocal) {
+      return { pulled: true, pushed: false, pulledCount: 0, pushedCount: 0 };
+    }
 
     const cyclesRes = mergeCollectionsLww(localCycles, remote.content?.study_cycles ?? []);
     const itemsRes = mergeCollectionsLww(localItems, remote.content?.cycle_items ?? []);
@@ -947,11 +1056,16 @@ async function syncCycles(config: GitHubSyncConfig): Promise<FileSyncOutcome> {
 
     let pulledCount = 0;
     if (remote.exists) {
-      await db.transaction('rw', [db.study_cycles, db.cycle_items], async () => {
-        pulledCount += await applySyncedCollectionToDexie(db.study_cycles, cyclesRes.merged);
-        pulledCount += await applySyncedCollectionToDexie(db.cycle_items, itemsRes.merged);
-      });
-      await saveSyncMeta(CYCLES_PATH, remote.sha);
+      const totalRemoteChanged = cyclesRes.remoteChangedCount + itemsRes.remoteChangedCount;
+      if (totalRemoteChanged > 0 || hasDirtyLocal) {
+        await db.transaction('rw', [db.study_cycles, db.cycle_items], async () => {
+          pulledCount += await applySyncedCollectionToDexie(db.study_cycles, cyclesRes.merged);
+          pulledCount += await applySyncedCollectionToDexie(db.cycle_items, itemsRes.merged);
+        });
+      }
+      if (savedMeta?.sha !== remote.sha) {
+        await saveSyncMeta(CYCLES_PATH, remote.sha);
+      }
     }
 
     return { pulled: remote.exists, pushed: false, pulledCount, pushedCount: 0 };
@@ -963,7 +1077,17 @@ async function syncCycles(config: GitHubSyncConfig): Promise<FileSyncOutcome> {
 async function syncReviews(config: GitHubSyncConfig): Promise<FileSyncOutcome> {
   for (let attempt = 1; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
     const remote = await fetchRemoteJsonFile<ReviewsPayload>(config, REVIEWS_PATH);
-    const localReviews = await db.spaced_reviews.toArray();
+    const [savedMeta, localReviews] = await Promise.all([
+      db.sync_meta.get(REVIEWS_PATH),
+      db.spaced_reviews.toArray(),
+    ]);
+
+    const hasDirtyLocal = localReviews.some((r) => r.is_dirty === true);
+
+    if (remote.exists && remote.sha !== null && savedMeta?.sha === remote.sha && !hasDirtyLocal) {
+      return { pulled: true, pushed: false, pulledCount: 0, pushedCount: 0 };
+    }
+
     const reviewsRes = mergeCollectionsLww(localReviews, remote.content?.spaced_reviews ?? []);
 
     const hasAnyData = reviewsRes.merged.length > 0;
@@ -1017,10 +1141,14 @@ async function syncReviews(config: GitHubSyncConfig): Promise<FileSyncOutcome> {
 
     let pulledCount = 0;
     if (remote.exists) {
-      await db.transaction('rw', [db.spaced_reviews], async () => {
-        pulledCount += await applySyncedCollectionToDexie(db.spaced_reviews, reviewsRes.merged);
-      });
-      await saveSyncMeta(REVIEWS_PATH, remote.sha);
+      if (reviewsRes.remoteChangedCount > 0 || hasDirtyLocal) {
+        await db.transaction('rw', [db.spaced_reviews], async () => {
+          pulledCount += await applySyncedCollectionToDexie(db.spaced_reviews, reviewsRes.merged);
+        });
+      }
+      if (savedMeta?.sha !== remote.sha) {
+        await saveSyncMeta(REVIEWS_PATH, remote.sha);
+      }
     }
 
     return { pulled: remote.exists, pushed: false, pulledCount, pushedCount: 0 };

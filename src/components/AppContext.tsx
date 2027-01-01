@@ -21,8 +21,10 @@ import {
 import { requestPersistentStorage } from '../db/initStorage';
 import {
   POMODORO_EXTEND_STEP_MINUTES,
+  applyStudyTimerPreset,
   getPomodoroPhaseTargetMs,
   resolvePomodoroMinutes,
+  shouldClearOptimisticTimer,
   type ResolvedPomodoroDurations,
 } from '../domain/pomodoro';
 import { filterReviewsWithActiveTopics } from '../domain/reviewEngine';
@@ -124,7 +126,7 @@ interface AppContextValue {
   pauseTimer: () => Promise<void>;
   discardTimer: () => Promise<void>;
   updateTimerSetup: (patch: Partial<Omit<ActiveTimer, 'id'>>) => Promise<void>;
-  prepareStudyTimerPreset: (preset: StudyTimerPreset) => Promise<void>;
+  prepareStudyTimerPreset: (preset: StudyTimerPreset) => boolean;
   switchTimerMode: (mode: TimerMode) => Promise<void>;
   switchPomodoroPhase: (phase: PomodoroPhase) => Promise<void>;
   setPomodoroOverride: (workMinutes: number | null, breakMinutes: number | null) => Promise<void>;
@@ -265,8 +267,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       [],
     ) ?? [];
 
+  const [optimisticTimer, setOptimisticTimer] = useState<ActiveTimer | null>(null);
+  const optimisticTimerSeqRef = useRef(0);
+
+  // Clear optimistic overlay strictly when useLiveQuery observes the exact persisted snapshot
+  useEffect(() => {
+    if (shouldClearOptimisticTimer(optimisticTimer, dbTimer)) {
+      setOptimisticTimer(null);
+    }
+  }, [dbTimer, optimisticTimer]);
+
   const settings = useMemo(() => normalizeAppSettings(dbSettings), [dbSettings]);
-  const activeTimer = dbTimer ?? DEFAULT_ACTIVE_TIMER;
+  const activeTimer = optimisticTimer ?? dbTimer ?? DEFAULT_ACTIVE_TIMER;
   const pomodoroDurations = useMemo(
     () => resolvePomodoroMinutes(activeTimer, settings),
     [activeTimer, settings],
@@ -618,6 +630,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [pushToast]);
 
+  const persistTimerAndSyncOptimistic = useCallback(async (next: ActiveTimer) => {
+    const normalized: ActiveTimer = { ...next, id: 'current' };
+    const seq = ++optimisticTimerSeqRef.current;
+    setOptimisticTimer(normalized);
+    try {
+      await saveActiveTimer(normalized);
+    } catch (error) {
+      if (optimisticTimerSeqRef.current === seq) {
+        setOptimisticTimer(null);
+      }
+      throw error;
+    }
+  }, []);
+
   // Timer actions
   const startTimer = useCallback(async () => {
     // Unlock Web Audio API synchronously inside the user gesture for reliable Pomodoro chimes
@@ -637,24 +663,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : resolvedTargetMs
         : activeTimer.phase_target_ms;
 
-    await saveActiveTimer({
+    await persistTimerAndSyncOptimistic({
       ...activeTimer,
       status: 'running',
       started_at_utc: new Date().toISOString(),
       phase_target_ms: targetMs,
     });
-  }, [activeTimer, pomodoroDurations]);
+  }, [activeTimer, persistTimerAndSyncOptimistic, pomodoroDurations]);
 
   const pauseTimer = useCallback(async () => {
     if (activeTimer.status !== 'running') return;
     const elapsed = computeLiveElapsedMs(activeTimer);
-    await saveActiveTimer({
+    await persistTimerAndSyncOptimistic({
       ...activeTimer,
       status: 'paused',
       started_at_utc: null,
       paused_accumulated_ms: elapsed,
     });
-  }, [activeTimer]);
+  }, [activeTimer, persistTimerAndSyncOptimistic]);
 
   const discardTimer = useCallback(async () => {
     setPomodoroPhaseCompleted(false);
@@ -662,7 +688,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       { custom_work_minutes: null, custom_break_minutes: null },
       settings,
     );
-    await saveActiveTimer({
+    await persistTimerAndSyncOptimistic({
       ...activeTimer,
       status: 'idle',
       started_at_utc: null,
@@ -672,31 +698,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
       custom_break_minutes: null,
       phase_target_ms: getPomodoroPhaseTargetMs(activeTimer.pomodoro_phase, defaultDurations),
     });
-  }, [activeTimer, settings]);
+  }, [activeTimer, persistTimerAndSyncOptimistic, settings]);
 
   const updateTimerSetup = useCallback(
     async (patch: Partial<Omit<ActiveTimer, 'id'>>) => {
-      await saveActiveTimer({
+      await persistTimerAndSyncOptimistic({
         ...activeTimer,
         ...patch,
       });
     },
-    [activeTimer],
+    [activeTimer, persistTimerAndSyncOptimistic],
   );
 
   const prepareStudyTimerPreset = useCallback(
-    async (preset: StudyTimerPreset) => {
-      const next: ActiveTimer = {
-        ...activeTimer,
-        exam_id: preset.examId !== undefined ? preset.examId : activeTimer.exam_id,
-        subject_id: preset.subjectId !== undefined ? preset.subjectId : activeTimer.subject_id,
-        selected_topic_ids: preset.topicIds ?? [],
-        study_type: preset.studyType ?? activeTimer.study_type,
-        target_review_id: preset.targetReviewId ?? null,
-      };
-      await saveActiveTimer(next);
+    (preset: StudyTimerPreset): boolean => {
+      const outcome = applyStudyTimerPreset(activeTimer, preset);
+      if (!outcome.ok) {
+        pushToast({
+          tone: 'info',
+          message: 'Há um cronômetro em andamento. Pause/finalize ou zere para trocar a disciplina.',
+        });
+        return false;
+      }
+
+      const normalized: ActiveTimer = { ...outcome.next, id: 'current' };
+      const seq = ++optimisticTimerSeqRef.current;
+      setOptimisticTimer(normalized);
+
+      void (async () => {
+        try {
+          await saveActiveTimer(normalized);
+        } catch (error) {
+          if (optimisticTimerSeqRef.current === seq) {
+            setOptimisticTimer(null);
+          }
+          pushToast({
+            tone: 'error',
+            message:
+              error instanceof Error
+                ? error.message
+                : 'Erro ao salvar contexto do cronômetro localmente.',
+          });
+        }
+      })();
+
+      return true;
     },
-    [activeTimer],
+    [activeTimer, pushToast],
   );
 
   const switchTimerMode = useCallback(
@@ -709,20 +757,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
       setPomodoroPhaseCompleted(false);
-      await saveActiveTimer({
+      await persistTimerAndSyncOptimistic({
         ...activeTimer,
         mode,
         pomodoro_phase: 'work',
         phase_target_ms: getPomodoroPhaseTargetMs('work', pomodoroDurations),
       });
     },
-    [activeTimer, pomodoroDurations, pushToast],
+    [activeTimer, persistTimerAndSyncOptimistic, pomodoroDurations, pushToast],
   );
 
   const switchPomodoroPhase = useCallback(
     async (phase: PomodoroPhase) => {
       setPomodoroPhaseCompleted(false);
-      await saveActiveTimer({
+      await persistTimerAndSyncOptimistic({
         ...activeTimer,
         status: 'idle',
         mode: 'pomodoro',
@@ -732,16 +780,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
         phase_target_ms: getPomodoroPhaseTargetMs(phase, pomodoroDurations),
       });
     },
-    [activeTimer, pomodoroDurations],
+    [activeTimer, persistTimerAndSyncOptimistic, pomodoroDurations],
   );
 
   const setPomodoroOverride = useCallback(
     async (workMinutes: number | null, breakMinutes: number | null) => {
       if (activeTimer.status !== 'idle') return;
       setPomodoroPhaseCompleted(false);
-      await applyPomodoroSessionOverride(workMinutes, breakMinutes);
+      const updated = await applyPomodoroSessionOverride(workMinutes, breakMinutes);
+      const normalized: ActiveTimer = { ...updated, id: 'current' };
+      const hasEffectiveChange =
+        normalized.custom_work_minutes !== activeTimer.custom_work_minutes ||
+        normalized.custom_break_minutes !== activeTimer.custom_break_minutes ||
+        normalized.phase_target_ms !== activeTimer.phase_target_ms;
+      if (hasEffectiveChange) {
+        optimisticTimerSeqRef.current += 1;
+        setOptimisticTimer(normalized);
+      }
     },
-    [activeTimer.status],
+    [
+      activeTimer.custom_break_minutes,
+      activeTimer.custom_work_minutes,
+      activeTimer.phase_target_ms,
+      activeTimer.status,
+    ],
   );
 
   const extendPomodoroPhase = useCallback(
@@ -757,6 +819,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
         return;
       }
+      if (timer.phase_target_ms !== activeTimer.phase_target_ms) {
+        optimisticTimerSeqRef.current += 1;
+        setOptimisticTimer({ ...timer, id: 'current' });
+      }
       if (remainingMs > 0) {
         setPomodoroPhaseCompleted(false);
       }
@@ -767,7 +833,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         } satisfies TimerWorkerCommand);
       }
     },
-    [activeTimer.mode, activeTimer.status, pushToast],
+    [activeTimer.mode, activeTimer.phase_target_ms, activeTimer.status, pushToast],
   );
 
   const openFinishTimerModal = useCallback(() => {
@@ -776,7 +842,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const approxStartUtc = new Date(Date.now() - elapsedMs).toISOString();
 
     if (activeTimer.status === 'running') {
-      void saveActiveTimer({
+      void persistTimerAndSyncOptimistic({
         ...activeTimer,
         status: 'paused',
         started_at_utc: null,
@@ -794,7 +860,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       initialDurationSeconds: durationSeconds,
       targetReviewId: activeTimer.target_review_id ?? null,
     });
-  }, [activeTimer]);
+  }, [activeTimer, persistTimerAndSyncOptimistic]);
 
   const openManualSessionModal = useCallback(
     (defaults?: {
@@ -843,7 +909,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
     );
     const reset = await resetActiveTimer(defaultDurations.defaultWorkMinutes);
-    await saveActiveTimer({
+    await persistTimerAndSyncOptimistic({
       ...reset,
       ...preserved,
       pomodoro_phase: 'work',
@@ -852,7 +918,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       custom_work_minutes: null,
       custom_break_minutes: null,
     });
-  }, [activeTimer, settings]);
+  }, [activeTimer, persistTimerAndSyncOptimistic, settings]);
 
   // Sync trigger
   const refreshSyncMeta = useCallback(async () => {

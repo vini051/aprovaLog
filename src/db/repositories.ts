@@ -425,12 +425,8 @@ export interface SaveSessionCycleOptions {
   rewindCycleId?: string | null;
 }
 
-export async function createStudySession(
-  input: StudySessionInput,
-  options?: SaveSessionCycleOptions,
-): Promise<StudySession> {
-  const ts = nowUtcIso();
-  const session: StudySession = {
+function buildNewStudySession(input: StudySessionInput, ts: string): StudySession {
+  return {
     ...input,
     duration_seconds: sanitizeNonNegInt(input.duration_seconds, 0),
     pages_read: input.pages_read === null ? null : sanitizeNonNegInt(input.pages_read, 0),
@@ -450,24 +446,40 @@ export async function createStudySession(
     deleted_at: null,
     is_dirty: true,
   };
+}
+
+async function rewindCycleIfNeededInTx(
+  cycleId: string,
+  sessionStartedAtUtc: string,
+  ts: string,
+): Promise<void> {
+  const cycle = await db.study_cycles.get(cycleId);
+  if (cycle && cycle.deleted_at === null) {
+    const sessionMs = Date.parse(sessionStartedAtUtc);
+    const cycleMs = Date.parse(cycle.round_started_at_utc);
+    if (!Number.isNaN(sessionMs) && (Number.isNaN(cycleMs) || sessionMs < cycleMs)) {
+      await db.study_cycles.put({
+        ...cycle,
+        round_started_at_utc: sessionStartedAtUtc,
+        updated_at: ts,
+        is_dirty: true,
+      });
+    }
+  }
+}
+
+export async function createStudySession(
+  input: StudySessionInput,
+  options?: SaveSessionCycleOptions,
+): Promise<StudySession> {
+  const ts = nowUtcIso();
+  const session = buildNewStudySession(input, ts);
 
   if (options?.rewindCycleId) {
     const cycleId = options.rewindCycleId;
     await db.transaction('rw', [db.study_sessions, db.study_cycles], async () => {
       await db.study_sessions.put(session);
-      const cycle = await db.study_cycles.get(cycleId);
-      if (cycle && cycle.deleted_at === null) {
-        const sessionMs = Date.parse(session.started_at_utc);
-        const cycleMs = Date.parse(cycle.round_started_at_utc);
-        if (!Number.isNaN(sessionMs) && (Number.isNaN(cycleMs) || sessionMs < cycleMs)) {
-          await db.study_cycles.put({
-            ...cycle,
-            round_started_at_utc: session.started_at_utc,
-            updated_at: ts,
-            is_dirty: true,
-          });
-        }
-      }
+      await rewindCycleIfNeededInTx(cycleId, session.started_at_utc, ts);
     });
   } else {
     await db.study_sessions.put(session);
@@ -1183,6 +1195,148 @@ export async function applyBatchReschedule(
   return updatedCount;
 }
 
+async function applySessionReviewActionsInTx(input: {
+  session: StudySession;
+  completePendingTopicIds: readonly string[];
+  scheduleNewTopicIds: readonly string[];
+  targetReviewId?: string | null;
+  resolvedSettings: ResolvedAppSettings;
+  ts: string;
+}): Promise<{ completedCount: number; scheduledCount: number }> {
+  const {
+    session,
+    completePendingTopicIds,
+    scheduleNewTopicIds,
+    targetReviewId,
+    resolvedSettings,
+    ts,
+  } = input;
+
+  if (completePendingTopicIds.length === 0 && scheduleNewTopicIds.length === 0) {
+    return { completedCount: 0, scheduledCount: 0 };
+  }
+
+  const parsedDate = new Date(session.started_at_utc);
+  const sessionLocalDate = Number.isNaN(parsedDate.getTime())
+    ? toLocalDateKey(new Date())
+    : toLocalDateKey(parsedDate);
+
+  const completeSet = new Set(completePendingTopicIds);
+  const scheduleSet = new Set(scheduleNewTopicIds);
+  const allTargetTopicIds = Array.from(new Set([...completeSet, ...scheduleSet]));
+
+  // Single indexed query for all involved topics instead of N sequential queries
+  const existingPendingRows = await db.spaced_reviews
+    .where('topic_id')
+    .anyOf(allTargetTopicIds)
+    .filter((r) => r.deleted_at === null && r.status === 'pending')
+    .toArray();
+
+  const pendingByTopicId = new Map<string, SpacedReview[]>();
+  for (const row of existingPendingRows) {
+    const list = pendingByTopicId.get(row.topic_id) ?? [];
+    list.push(row);
+    pendingByTopicId.set(row.topic_id, list);
+  }
+
+  const reviewsToPut: SpacedReview[] = [];
+  let completedCount = 0;
+  let scheduledCount = 0;
+
+  for (const topicId of completeSet) {
+    const pendingList = pendingByTopicId.get(topicId) ?? [];
+    if (pendingList.length === 0) continue;
+
+    const primary =
+      (targetReviewId ? pendingList.find((r) => r.id === targetReviewId) : undefined) ??
+      pendingList[0];
+
+    const { accuracyPct } = extractTopicAccuracyFromSession(
+      session,
+      topicId,
+      resolvedSettings.review_scoring_basis,
+    );
+
+    reviewsToPut.push({
+      ...primary,
+      status: 'completed',
+      completed_session_id: session.id,
+      completed_at_utc: ts,
+      last_accuracy_pct: accuracyPct,
+      updated_at: ts,
+      is_dirty: true,
+    });
+
+    // Anti-duplicity invariant: if duplicate pending reviews existed for this topic (e.g. from offline sync),
+    // soft-delete redundant extras so strictly 1 pending review exists after completion.
+    for (const extra of pendingList) {
+      if (extra.id === primary.id) continue;
+      reviewsToPut.push({
+        ...extra,
+        deleted_at: ts,
+        updated_at: ts,
+        is_dirty: true,
+      });
+    }
+
+    const nextPlan = calculateNextReview(
+      primary,
+      sessionLocalDate,
+      accuracyPct,
+      resolvedSettings,
+    );
+
+    reviewsToPut.push({
+      id: createUuid(),
+      topic_id: topicId,
+      origin_session_id: session.id,
+      scheduled_for_date: nextPlan.scheduled_for_date,
+      interval_days: nextPlan.interval_days,
+      step_index: nextPlan.step_index,
+      status: 'pending',
+      completed_session_id: null,
+      completed_at_utc: null,
+      last_accuracy_pct: accuracyPct,
+      updated_at: ts,
+      deleted_at: null,
+      is_dirty: true,
+    });
+
+    completedCount += 1;
+    scheduledCount += 1;
+  }
+
+  for (const topicId of scheduleSet) {
+    if (completeSet.has(topicId)) continue;
+    const existingPending = pendingByTopicId.get(topicId);
+    if (existingPending && existingPending.length > 0) continue; // Anti-duplicity guard
+
+    const plan = buildInitialReviewPlan(sessionLocalDate, resolvedSettings);
+    reviewsToPut.push({
+      id: createUuid(),
+      topic_id: topicId,
+      origin_session_id: session.id,
+      scheduled_for_date: plan.scheduled_for_date,
+      interval_days: plan.interval_days,
+      step_index: plan.step_index,
+      status: 'pending',
+      completed_session_id: null,
+      completed_at_utc: null,
+      last_accuracy_pct: null,
+      updated_at: ts,
+      deleted_at: null,
+      is_dirty: true,
+    });
+    scheduledCount += 1;
+  }
+
+  if (reviewsToPut.length > 0) {
+    await db.spaced_reviews.bulkPut(reviewsToPut);
+  }
+
+  return { completedCount, scheduledCount };
+}
+
 export async function applySessionReviewActions(input: {
   session: StudySession;
   completePendingTopicIds: readonly string[];
@@ -1195,119 +1349,93 @@ export async function applySessionReviewActions(input: {
     return { completedCount: 0, scheduledCount: 0 };
   }
 
-  const parsedDate = new Date(session.started_at_utc);
-  const sessionLocalDate = Number.isNaN(parsedDate.getTime())
-    ? toLocalDateKey(new Date())
-    : toLocalDateKey(parsedDate);
-
   const resolvedSettings =
     input.settings ?? normalizeAppSettings(await db.app_settings.get('global'));
+
+  let result = { completedCount: 0, scheduledCount: 0 };
+  await db.transaction('rw', [db.spaced_reviews], async () => {
+    result = await applySessionReviewActionsInTx({
+      session,
+      completePendingTopicIds,
+      scheduleNewTopicIds,
+      targetReviewId,
+      resolvedSettings,
+      ts: nowUtcIso(),
+    });
+  });
+
+  return result;
+}
+
+/**
+ * Atomically creates a study session, optionally rewinds the active cycle's round cutoff,
+ * and applies spaced review completions/schedules in a SINGLE Dexie rw transaction
+ * to avoid double useLiveQuery invalidation cascades.
+ */
+export async function createStudySessionWithReviews(input: {
+  sessionInput: StudySessionInput;
+  rewindCycleId?: string | null;
+  completePendingTopicIds: readonly string[];
+  scheduleNewTopicIds: readonly string[];
+  targetReviewId?: string | null;
+  settings?: ResolvedAppSettings;
+}): Promise<{ session: StudySession; completedCount: number; scheduledCount: number }> {
+  const ts = nowUtcIso();
+  const session = buildNewStudySession(input.sessionInput, ts);
+  const hasReviews =
+    input.completePendingTopicIds.length > 0 || input.scheduleNewTopicIds.length > 0;
+  const resolvedSettings = hasReviews
+    ? input.settings ?? normalizeAppSettings(await db.app_settings.get('global'))
+    : undefined;
 
   let completedCount = 0;
   let scheduledCount = 0;
 
-  await db.transaction('rw', [db.spaced_reviews], async () => {
-    const completeSet = new Set(completePendingTopicIds);
-    const scheduleSet = new Set(scheduleNewTopicIds);
-    const ts = nowUtcIso();
-
-    for (const topicId of completeSet) {
-      const pendingList = await db.spaced_reviews
-        .where('topic_id')
-        .equals(topicId)
-        .filter((r) => r.deleted_at === null && r.status === 'pending')
-        .toArray();
-      if (pendingList.length === 0) continue;
-
-      const primary =
-        (targetReviewId ? pendingList.find((r) => r.id === targetReviewId) : undefined) ??
-        pendingList[0];
-
-      const { accuracyPct } = extractTopicAccuracyFromSession(
-        session,
-        topicId,
-        resolvedSettings.review_scoring_basis,
-      );
-
-      await db.spaced_reviews.put({
-        ...primary,
-        status: 'completed',
-        completed_session_id: session.id,
-        completed_at_utc: ts,
-        last_accuracy_pct: accuracyPct,
-        updated_at: ts,
-        is_dirty: true,
-      });
-
-      // Anti-duplicity invariant: if duplicate pending reviews existed for this topic (e.g. from offline sync),
-      // soft-delete redundant extras so strictly 1 pending review exists after completion.
-      for (const extra of pendingList) {
-        if (extra.id === primary.id) continue;
-        await db.spaced_reviews.put({
-          ...extra,
-          deleted_at: ts,
-          updated_at: ts,
-          is_dirty: true,
+  if (input.rewindCycleId && hasReviews && resolvedSettings) {
+    const cycleId = input.rewindCycleId;
+    await db.transaction(
+      'rw',
+      [db.study_sessions, db.study_cycles, db.spaced_reviews],
+      async () => {
+        await db.study_sessions.put(session);
+        await rewindCycleIfNeededInTx(cycleId, session.started_at_utc, ts);
+        const rev = await applySessionReviewActionsInTx({
+          session,
+          completePendingTopicIds: input.completePendingTopicIds,
+          scheduleNewTopicIds: input.scheduleNewTopicIds,
+          targetReviewId: input.targetReviewId,
+          resolvedSettings,
+          ts,
         });
-      }
-
-      const nextPlan = calculateNextReview(
-        primary,
-        sessionLocalDate,
-        accuracyPct,
+        completedCount = rev.completedCount;
+        scheduledCount = rev.scheduledCount;
+      },
+    );
+  } else if (hasReviews && resolvedSettings) {
+    await db.transaction('rw', [db.study_sessions, db.spaced_reviews], async () => {
+      await db.study_sessions.put(session);
+      const rev = await applySessionReviewActionsInTx({
+        session,
+        completePendingTopicIds: input.completePendingTopicIds,
+        scheduleNewTopicIds: input.scheduleNewTopicIds,
+        targetReviewId: input.targetReviewId,
         resolvedSettings,
-      );
-
-      await db.spaced_reviews.put({
-        id: createUuid(),
-        topic_id: topicId,
-        origin_session_id: session.id,
-        scheduled_for_date: nextPlan.scheduled_for_date,
-        interval_days: nextPlan.interval_days,
-        step_index: nextPlan.step_index,
-        status: 'pending',
-        completed_session_id: null,
-        completed_at_utc: null,
-        last_accuracy_pct: accuracyPct,
-        updated_at: ts,
-        deleted_at: null,
-        is_dirty: true,
+        ts,
       });
+      completedCount = rev.completedCount;
+      scheduledCount = rev.scheduledCount;
+    });
+  } else if (input.rewindCycleId) {
+    const cycleId = input.rewindCycleId;
+    await db.transaction('rw', [db.study_sessions, db.study_cycles], async () => {
+      await db.study_sessions.put(session);
+      await rewindCycleIfNeededInTx(cycleId, session.started_at_utc, ts);
+    });
+  } else {
+    await db.study_sessions.put(session);
+  }
 
-      completedCount += 1;
-      scheduledCount += 1;
-    }
-
-    for (const topicId of scheduleSet) {
-      if (completeSet.has(topicId)) continue;
-      const existingPending = await db.spaced_reviews
-        .where('topic_id')
-        .equals(topicId)
-        .filter((r) => r.deleted_at === null && r.status === 'pending')
-        .first();
-      if (existingPending) continue; // Anti-duplicity guard
-
-      const plan = buildInitialReviewPlan(sessionLocalDate, resolvedSettings);
-      await db.spaced_reviews.put({
-        id: createUuid(),
-        topic_id: topicId,
-        origin_session_id: session.id,
-        scheduled_for_date: plan.scheduled_for_date,
-        interval_days: plan.interval_days,
-        step_index: plan.step_index,
-        status: 'pending',
-        completed_session_id: null,
-        completed_at_utc: null,
-        last_accuracy_pct: null,
-        updated_at: ts,
-        deleted_at: null,
-        is_dirty: true,
-      });
-      scheduledCount += 1;
-    }
-  });
-
-  return { completedCount, scheduledCount };
+  return { session, completedCount, scheduledCount };
 }
 
 // ============================================================================

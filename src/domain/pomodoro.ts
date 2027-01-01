@@ -1,4 +1,5 @@
 import type { ActiveTimer, AppSettings, PomodoroPhase } from '../types/domain';
+import { deepEqual } from './mergeLww';
 
 export const POMODORO_WORK_MIN_MINUTES = 1;
 export const POMODORO_WORK_MAX_MINUTES = 240;
@@ -155,4 +156,55 @@ export function parseStrictMinutesInput(raw: string, min: number, max: number): 
     return null;
   }
   return parsed;
+}
+
+export interface StudyTimerPresetInput {
+  examId?: string | null;
+  subjectId?: string | null;
+  topicIds?: string[];
+  studyType?: ActiveTimer['study_type'];
+  targetReviewId?: string | null;
+}
+
+export type ApplyStudyTimerPresetResult =
+  | { ok: true; next: ActiveTimer }
+  | { ok: false; reason: 'timer_active' };
+
+/**
+ * Computes the next ActiveTimer state for a quick-study preset.
+ * Protects any running or paused timer from having its subject/exam/topics overwritten.
+ */
+export function applyStudyTimerPreset(
+  currentTimer: ActiveTimer,
+  preset: StudyTimerPresetInput,
+): ApplyStudyTimerPresetResult {
+  if (currentTimer.status === 'running' || currentTimer.status === 'paused') {
+    return { ok: false, reason: 'timer_active' };
+  }
+
+  return {
+    ok: true,
+    next: {
+      ...currentTimer,
+      exam_id: preset.examId !== undefined ? preset.examId : currentTimer.exam_id,
+      subject_id: preset.subjectId !== undefined ? preset.subjectId : currentTimer.subject_id,
+      selected_topic_ids: preset.topicIds ?? [],
+      study_type: preset.studyType ?? currentTimer.study_type,
+      target_review_id: preset.targetReviewId ?? null,
+    },
+  };
+}
+
+/**
+ * Returns true strictly when `optimisticTimer` is active AND `dbTimer` from Dexie's
+ * useLiveQuery has caught up to the exact same snapshot (`deepEqual`).
+ */
+export function shouldClearOptimisticTimer(
+  optimisticTimer: ActiveTimer | null,
+  dbTimer: ActiveTimer | undefined,
+): boolean {
+  if (optimisticTimer === null || dbTimer === undefined) {
+    return false;
+  }
+  return deepEqual(dbTimer, optimisticTimer);
 }

@@ -63,14 +63,9 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
     ) ?? [];
   const exams =
     useLiveQuery(() => db.exams.filter((e) => e.deleted_at === null).toArray(), [], []) ?? [];
-  const subjects =
-    useLiveQuery(
-      () => db.subjects.filter((s) => s.deleted_at === null && !s.is_archived).toArray(),
-      [],
-      [],
-    ) ?? [];
   const allSubjects =
     useLiveQuery(() => db.subjects.filter((s) => s.deleted_at === null).toArray(), [], []) ?? [];
+  const subjects = useMemo(() => allSubjects.filter((s) => !s.is_archived), [allSubjects]);
   const sessions =
     useLiveQuery(
       () => db.study_sessions.filter((s) => s.deleted_at === null).toArray(),
@@ -243,9 +238,9 @@ export function StudyCyclePage({ onNavigate }: StudyCyclePageProps) {
     }
   };
 
-  const handleStudySubjectNow = async (subjectId: string) => {
+  const handleStudySubjectNow = (subjectId: string) => {
     if (!activeCycle) return;
-    await prepareStudyTimerPreset({
+    prepareStudyTimerPreset({
       examId: activeCycle.exam_id,
       subjectId,
       topicIds: [],
