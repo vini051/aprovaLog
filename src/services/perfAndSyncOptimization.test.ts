@@ -8,9 +8,15 @@ import {
   ensureInitialRecords,
   scheduleInitialReview,
 } from '../db/repositories';
-import { applyStudyTimerPreset } from '../domain/pomodoro';
-import { DEFAULT_ACTIVE_TIMER, type ActiveTimer, type Topic } from '../types/domain';
-import type { GitHubSyncConfig, TaxonomyPayload } from '../types/sync';
+import { applyStudyTimerPreset, shouldClearOptimisticTimer } from '../domain/pomodoro';
+import {
+  DEFAULT_ACTIVE_TIMER,
+  DEFAULT_APP_SETTINGS,
+  type ActiveTimer,
+  type Topic,
+} from '../types/domain';
+import type { GitHubSyncConfig, LocalBackupPayload, TaxonomyPayload } from '../types/sync';
+import { importLocalBackupJson } from './backup';
 import { decodeBase64ToUtf8, encodeUtf8ToBase64 } from './base64';
 import { syncWithGitHub } from './githubSync';
 
@@ -142,7 +148,6 @@ describe('Performance & Sync Optimization Regressions', () => {
   it('writes strictly the 1 changed topic via bulkPut when 1 of 100 topics updates remotely, preserving newer in-flight local edits', async () => {
     const baseTs = '2026-12-01T10:00:00.000Z';
     const remoteUpdateTs = '2026-12-02T10:00:00.000Z';
-    const inFlightLocalTs = '2026-12-03T10:00:00.000Z';
 
     const topics: Topic[] = Array.from({ length: 100 }, (_, i) => makeTopic(i + 1, baseTs));
     await db.topics.bulkPut(topics);
@@ -170,8 +175,6 @@ describe('Performance & Sync Optimization Regressions', () => {
       ['data/taxonomy.json', { sha: 'sha-tax-v2', content: JSON.stringify(remoteTax) }],
     ]);
 
-    let simulatedInFlightEdit = false;
-
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? 'GET').toUpperCase();
@@ -183,18 +186,6 @@ describe('Performance & Sync Optimization Regressions', () => {
       if (method === 'GET') {
         const entry = remoteFiles.get(path);
         if (!entry) return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
-
-        // Simulate user editing topic-010 locally AFTER remote GET starts
-        if (path === 'data/taxonomy.json' && !simulatedInFlightEdit) {
-          simulatedInFlightEdit = true;
-          await db.topics.put({
-            ...topics[9],
-            name: 'Assunto 10 (Editado em Voo)',
-            updated_at: inFlightLocalTs,
-            is_dirty: true,
-          });
-        }
-
         return new Response(
           JSON.stringify({ sha: entry.sha, content: encodeUtf8ToBase64(entry.content) }),
           { status: 200 },
@@ -211,11 +202,6 @@ describe('Performance & Sync Optimization Regressions', () => {
 
     const putSpy = vi.spyOn(db.topics, 'put');
     const bulkPutSpy = vi.spyOn(db.topics, 'bulkPut');
-
-    // Note: in-flight edit happens before db.topics.toArray() in syncTaxonomy, so let's instead
-    // simulate the in-flight edit AFTER merge by making only topic-042 change remotely and checking bulkPut size === 1.
-    // Let's also verify topic-010 when edited during PUT stays dirty.
-    simulatedInFlightEdit = true; // disable GET-time edit for clean 1-record pull assertion
 
     const res = await syncWithGitHub(TEST_CONFIG);
     expect(res.ok).toBe(true);
@@ -410,5 +396,123 @@ describe('Performance & Sync Optimization Regressions', () => {
     expect(completed[0].completed_session_id).toBe(result.session.id);
     expect(pending).toHaveLength(2);
     expect(pending.map((r) => r.topic_id).sort()).toEqual(['topic-new', 'topic-pending']);
+  });
+
+  it('clears optimisticTimer strictly when dbTimer matches the exact snapshot (shouldClearOptimisticTimer)', () => {
+    const optimistic: ActiveTimer = {
+      ...DEFAULT_ACTIVE_TIMER,
+      id: 'current',
+      subject_id: 'subj-new',
+      exam_id: 'exam-new',
+      selected_topic_ids: ['topic-a'],
+      phase_target_ms: 45 * 60 * 1000,
+    };
+
+    // No optimistic overlay active
+    expect(shouldClearOptimisticTimer(null, optimistic)).toBe(false);
+    // dbTimer not hydrated yet
+    expect(shouldClearOptimisticTimer(optimistic, undefined)).toBe(false);
+    // dbTimer still holds stale snapshot (must NOT clear and flash old subject)
+    expect(
+      shouldClearOptimisticTimer(optimistic, {
+        ...optimistic,
+        subject_id: 'subj-old',
+      }),
+    ).toBe(false);
+    // dbTimer holds intermediate snapshot with different target
+    expect(
+      shouldClearOptimisticTimer(optimistic, {
+        ...optimistic,
+        phase_target_ms: 50 * 60 * 1000,
+      }),
+    ).toBe(false);
+    // Exact match -> safe to clear optimistic overlay deterministically
+    expect(shouldClearOptimisticTimer(optimistic, { ...optimistic })).toBe(true);
+  });
+
+  it('clears db.sync_meta on replace backup restore so subsequent sync pulls remote topics instead of short-circuiting on stale SHA', async () => {
+    const baseTs = '2026-12-01T10:00:00.000Z';
+    const remoteTopic = makeTopic(1, baseTs);
+    const staleSha = 'sha-tax-same-as-remote';
+
+    // Simulate previously synced local DB with stale SHA in sync_meta
+    await db.topics.put(remoteTopic);
+    await db.sync_meta.put({
+      path: 'data/taxonomy.json',
+      sha: staleSha,
+      last_synced_at: baseTs,
+    });
+
+    // User restores a backup in 'replace' mode that has empty topics[]
+    const backupPayload: LocalBackupPayload = {
+      schema_version: 1,
+      exported_at: '2026-12-31T12:00:00.000Z',
+      app: 'AprovaLog',
+      data: {
+        exams: [],
+        subjects: [],
+        topics: [],
+        exam_topics: [],
+        study_sessions: [],
+        app_settings: {
+          ...DEFAULT_APP_SETTINGS,
+          updated_at: '1970-01-01T00:00:00.000Z',
+        },
+        study_cycles: [],
+        cycle_items: [],
+        spaced_reviews: [],
+      },
+    };
+
+    await importLocalBackupJson(JSON.stringify(backupPayload), 'replace');
+
+    // sync_meta MUST be cleared and local topics emptied
+    expect(await db.sync_meta.count()).toBe(0);
+    expect(await db.topics.count()).toBe(0);
+
+    // Next syncWithGitHub sees the SAME remote SHA as before restore — must still pull remoteTopic
+    const remoteTax: TaxonomyPayload = {
+      schema_version: 1,
+      exams: [],
+      subjects: [],
+      topics: [{ ...remoteTopic, is_dirty: undefined } as Topic],
+      exam_topics: [],
+    };
+    const remoteFiles = new Map<string, { sha: string; content: string }>([
+      ['data/taxonomy.json', { sha: staleSha, content: JSON.stringify(remoteTax) }],
+    ]);
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (method === 'GET' && url.includes('/contents/sessions?')) {
+        return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+      }
+      const match = url.match(/\/contents\/([^?]+)/);
+      const path = match ? match[1] : '';
+      if (method === 'GET') {
+        const entry = remoteFiles.get(path);
+        if (!entry) return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+        return new Response(
+          JSON.stringify({ sha: entry.sha, content: encodeUtf8ToBase64(entry.content) }),
+          { status: 200 },
+        );
+      }
+      if (method === 'PUT') {
+        const body = JSON.parse(String(init?.body)) as { content: string };
+        remoteFiles.set(path, { sha: `sha-put-${path}`, content: decodeBase64ToUtf8(body.content) });
+        return new Response(JSON.stringify({ content: { sha: `sha-put-${path}` } }), {
+          status: 200,
+        });
+      }
+      return new Response(null, { status: 500 });
+    }) as typeof fetch;
+
+    const res = await syncWithGitHub(TEST_CONFIG);
+    expect(res.ok).toBe(true);
+    expect(res.pulledCount).toBe(1);
+    expect(await db.topics.count()).toBe(1);
+    expect((await db.topics.get(remoteTopic.id))?.name).toBe(remoteTopic.name);
+    expect((await db.sync_meta.get('data/taxonomy.json'))?.sha).toBe(staleSha);
   });
 });

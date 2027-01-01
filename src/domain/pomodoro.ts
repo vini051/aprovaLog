@@ -1,4 +1,5 @@
 import type { ActiveTimer, AppSettings, PomodoroPhase } from '../types/domain';
+import { deepEqual } from './mergeLww';
 
 export const POMODORO_WORK_MIN_MINUTES = 1;
 export const POMODORO_WORK_MAX_MINUTES = 240;
@@ -192,4 +193,18 @@ export function applyStudyTimerPreset(
       target_review_id: preset.targetReviewId ?? null,
     },
   };
+}
+
+/**
+ * Returns true strictly when `optimisticTimer` is active AND `dbTimer` from Dexie's
+ * useLiveQuery has caught up to the exact same snapshot (`deepEqual`).
+ */
+export function shouldClearOptimisticTimer(
+  optimisticTimer: ActiveTimer | null,
+  dbTimer: ActiveTimer | undefined,
+): boolean {
+  if (optimisticTimer === null || dbTimer === undefined) {
+    return false;
+  }
+  return deepEqual(dbTimer, optimisticTimer);
 }

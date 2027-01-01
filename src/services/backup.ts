@@ -134,6 +134,7 @@ export async function importLocalBackupJson(
         db.cycle_items,
         db.spaced_reviews,
         db.pending_tombstones,
+        db.sync_meta,
       ],
       async () => {
         await Promise.all([
@@ -146,6 +147,7 @@ export async function importLocalBackupJson(
           db.cycle_items.clear(),
           db.spaced_reviews.clear(),
           db.pending_tombstones.clear(),
+          db.sync_meta.clear(),
         ]);
 
         await db.exams.bulkPut(

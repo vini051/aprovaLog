@@ -24,6 +24,7 @@ import {
   applyStudyTimerPreset,
   getPomodoroPhaseTargetMs,
   resolvePomodoroMinutes,
+  shouldClearOptimisticTimer,
   type ResolvedPomodoroDurations,
 } from '../domain/pomodoro';
 import { filterReviewsWithActiveTopics } from '../domain/reviewEngine';
@@ -268,14 +269,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [optimisticTimer, setOptimisticTimer] = useState<ActiveTimer | null>(null);
   const optimisticTimerSeqRef = useRef(0);
-  const optimisticPersistedSeqRef = useRef(0);
 
-  // Clear optimistic overlay once the latest background write has been committed and observed by useLiveQuery
+  // Clear optimistic overlay strictly when useLiveQuery observes the exact persisted snapshot
   useEffect(() => {
-    if (
-      optimisticTimer !== null &&
-      optimisticPersistedSeqRef.current === optimisticTimerSeqRef.current
-    ) {
+    if (shouldClearOptimisticTimer(optimisticTimer, dbTimer)) {
       setOptimisticTimer(null);
     }
   }, [dbTimer, optimisticTimer]);
@@ -634,13 +631,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [pushToast]);
 
   const persistTimerAndSyncOptimistic = useCallback(async (next: ActiveTimer) => {
+    const normalized: ActiveTimer = { ...next, id: 'current' };
     const seq = ++optimisticTimerSeqRef.current;
-    setOptimisticTimer(next);
+    setOptimisticTimer(normalized);
     try {
-      await saveActiveTimer(next);
-      if (optimisticTimerSeqRef.current === seq) {
-        optimisticPersistedSeqRef.current = seq;
-      }
+      await saveActiveTimer(normalized);
     } catch (error) {
       if (optimisticTimerSeqRef.current === seq) {
         setOptimisticTimer(null);
@@ -726,15 +721,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return false;
       }
 
+      const normalized: ActiveTimer = { ...outcome.next, id: 'current' };
       const seq = ++optimisticTimerSeqRef.current;
-      setOptimisticTimer(outcome.next);
+      setOptimisticTimer(normalized);
 
       void (async () => {
         try {
-          await saveActiveTimer(outcome.next);
-          if (optimisticTimerSeqRef.current === seq) {
-            optimisticPersistedSeqRef.current = seq;
-          }
+          await saveActiveTimer(normalized);
         } catch (error) {
           if (optimisticTimerSeqRef.current === seq) {
             setOptimisticTimer(null);
@@ -794,20 +787,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (workMinutes: number | null, breakMinutes: number | null) => {
       if (activeTimer.status !== 'idle') return;
       setPomodoroPhaseCompleted(false);
-      const seq = ++optimisticTimerSeqRef.current;
       const updated = await applyPomodoroSessionOverride(workMinutes, breakMinutes);
-      if (optimisticTimerSeqRef.current === seq) {
-        setOptimisticTimer(updated);
-        optimisticPersistedSeqRef.current = seq;
+      const normalized: ActiveTimer = { ...updated, id: 'current' };
+      const hasEffectiveChange =
+        normalized.custom_work_minutes !== activeTimer.custom_work_minutes ||
+        normalized.custom_break_minutes !== activeTimer.custom_break_minutes ||
+        normalized.phase_target_ms !== activeTimer.phase_target_ms;
+      if (hasEffectiveChange) {
+        optimisticTimerSeqRef.current += 1;
+        setOptimisticTimer(normalized);
       }
     },
-    [activeTimer.status],
+    [
+      activeTimer.custom_break_minutes,
+      activeTimer.custom_work_minutes,
+      activeTimer.phase_target_ms,
+      activeTimer.status,
+    ],
   );
 
   const extendPomodoroPhase = useCallback(
     async (incrementMinutes = POMODORO_EXTEND_STEP_MINUTES) => {
       if (activeTimer.mode !== 'pomodoro' || activeTimer.status === 'idle') return;
-      const seq = ++optimisticTimerSeqRef.current;
       const { timer, remainingMs, capped } = await extendActivePomodoroPhase(
         incrementMinutes * 60 * 1000,
       );
@@ -818,9 +819,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
         return;
       }
-      if (optimisticTimerSeqRef.current === seq) {
-        setOptimisticTimer(timer);
-        optimisticPersistedSeqRef.current = seq;
+      if (timer.phase_target_ms !== activeTimer.phase_target_ms) {
+        optimisticTimerSeqRef.current += 1;
+        setOptimisticTimer({ ...timer, id: 'current' });
       }
       if (remainingMs > 0) {
         setPomodoroPhaseCompleted(false);
@@ -832,7 +833,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         } satisfies TimerWorkerCommand);
       }
     },
-    [activeTimer.mode, activeTimer.status, pushToast],
+    [activeTimer.mode, activeTimer.phase_target_ms, activeTimer.status, pushToast],
   );
 
   const openFinishTimerModal = useCallback(() => {
