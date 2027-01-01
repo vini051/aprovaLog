@@ -71,8 +71,8 @@ export function TopicHeatmapTab({
     [subjects, topics, examTopics, sessions, selectedExamId, effectiveSubjectFilter, minQuestions, sortBy, scoringView],
   );
 
-  const handleStudyTopic = async (topic: Topic) => {
-    await prepareStudyTimerPreset({
+  const handleStudyTopic = (topic: Topic) => {
+    prepareStudyTimerPreset({
       examId: selectedExamId !== 'all' ? selectedExamId : undefined,
       subjectId: topic.subject_id,
       topicIds: [topic.id],

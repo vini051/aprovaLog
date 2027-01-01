@@ -3,8 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { AlertTriangle, CalendarClock, Check, Layers, ListTree, X } from 'lucide-react';
 import { db } from '../db/db';
 import {
-  applySessionReviewActions,
-  createStudySession,
+  createStudySessionWithReviews,
   updateStudySession,
 } from '../db/repositories';
 import { calculateQuestionMetrics, formatPercent } from '../domain/metrics';
@@ -550,9 +549,6 @@ export function SessionFormModal() {
             : 'Sessão atualizada com sucesso.',
         });
       } else {
-        const createdSession = await createStudySession(payload, { rewindCycleId });
-        saveLastExamId(payload.exam_id);
-
         const completeIds = completePendingReview
           ? reviewPreview.withPending.map((item) => item.topicId)
           : [];
@@ -560,13 +556,15 @@ export function SessionFormModal() {
           ? reviewPreview.withoutPending.map((item) => item.topicId)
           : [];
 
-        const revRes = await applySessionReviewActions({
-          session: createdSession,
+        const revRes = await createStudySessionWithReviews({
+          sessionInput: payload,
+          rewindCycleId,
           completePendingTopicIds: completeIds,
           scheduleNewTopicIds: scheduleIds,
           targetReviewId: sessionModalDraft.targetReviewId ?? null,
           settings,
         });
+        saveLastExamId(payload.exam_id);
 
         if (sessionModalDraft.mode === 'finish_timer') {
           await completeTimerAfterSave();

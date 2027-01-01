@@ -208,13 +208,13 @@ export function SpacedReviewsPage({ onNavigate }: SpacedReviewsPageProps) {
     };
   }, [overdueQueue, todayKey, spreadDays, topics, subjects]);
 
-  const handleReviewNow = async (review: SpacedReview) => {
+  const handleReviewNow = (review: SpacedReview) => {
     const topic = topicMap.get(review.topic_id);
     if (!topic) {
       pushToast({ tone: 'warning', message: 'Assunto não encontrado no catálogo.' });
       return;
     }
-    await prepareStudyTimerPreset({
+    prepareStudyTimerPreset({
       examId: examIdByTopicId.get(topic.id) ?? activeExamId,
       subjectId: topic.subject_id,
       topicIds: [topic.id],
